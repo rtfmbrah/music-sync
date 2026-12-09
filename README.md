@@ -5,27 +5,29 @@
 
 # Music Sync
 
-Music Sync keeps your YouTube playlists and favourite single tracks as a tagged music library on your own server, ready for Navidrome. It is made for one person who runs their own library. A command line and an optional web interface share the same Rust core.
+Music Sync is a service that keeps your YouTube playlists and favourite single tracks in a tagged local music library.
 
 ## What it does
 
 - Downloads the tracks of your YouTube playlists and single tracks, and keeps them in sync on a schedule.
-- Tags each file with title, artist, album, genre, cover art and lyrics. Missing covers and genres are looked up on Deezer, and lyrics on LRCLIB. You can switch either lookup off.
-- Writes M3U playlists that Navidrome imports.
-- Finds replacements when YouTube removes a track. You review each one before it is used.
+- Tags each file with title, artist, album, genre, cover art and lyrics. Missing covers and genres are looked up on Deezer, and lyrics on LRCLIB.
+- Writes M3U playlists.
+- Suggests replacements when a track is removed from YouTube, and lets you review them first.
 - Imports an existing music folder without re-encoding the files.
-- Offers a web interface with the library, a player with lyrics, playlist editing, and an activity log.
+- Offers a simple web player for previewing tracks.
+- Lets you view and edit lyrics and playlists.
 
 ## Quick start
 
 ### With Docker
 
-Docker is the usual way to run Music Sync, next to Navidrome.
+Docker is the usual way to run Music Sync.
 
-1. Add the `music-sync` service from [deploy/docker/compose.yaml](deploy/docker/compose.yaml) to the compose file that runs Navidrome.
-2. In that `.env` file, set `MUSIC_SYNC_DATA_DIR`, `PUID`, `PGID`, and `MUSIC_SYNC_IMAGE=ghcr.io/<owner>/<repo>:latest`.
+1. Add the `music-sync` service from [deploy/docker/compose.yaml](deploy/docker/compose.yaml) to your compose file.
+2. Set `MUSIC_SYNC_DATA_DIR` to the folder for Music Sync's data. Set `PUID` and `PGID` to the user that should own the files.
 3. Start the service with `docker compose pull music-sync && docker compose up -d music-sync`.
-4. Open `http://<server>:17835`. Add your YouTube cookies under **Settings**, then add a playlist under **Sources**.
+4. Open `http://localhost:17835`, then add a playlist under **Sources**.
+5. Optionally, add your YouTube cookies under **Settings**.
 
 [docs/deployment.md](docs/deployment.md) covers access to the GHCR image, updates, and how to point Navidrome at the library.
 
@@ -44,14 +46,14 @@ cargo run --locked -- serve
 
 Then open `http://127.0.0.1:17835`.
 
-## Everyday commands
+## Common commands
 
 | Command | What it does |
 | --- | --- |
 | `source add playlist URL` | Add a YouTube playlist as a source. |
 | `sync` | Sync all sources now. |
 | `status` | Show the track, album and source counts, and the latest job. |
-| `library find WORDS` | Find tracks, and print the IDs that `tags` takes. |
+| `library find WORDS` | Find tracks and print the IDs that `tags` takes. |
 | `cookies import --stdin` | Store a YouTube cookie export read from standard input. |
 | `doctor` | Check the tools, the cookies and the Navidrome connection. |
 | `serve` | Run the web interface. |
@@ -60,7 +62,7 @@ In a checkout, use `cargo run --locked --` in place of `music-sync`. Each comman
 
 ## Web interface
 
-The web interface has these pages: Sources, Library (with a player and lyrics), Import, Activity, Review, and Settings. It listens on `127.0.0.1:17835` by default. It has no login, so keep it on your local network and never forward the port. See [docs/deployment.md](docs/deployment.md#web-interface) and the [frontend design contract](frontend/DESIGN.md).
+The web interface listens on `127.0.0.1:17835` by default. It has no login, so keep it on your local network and never forward the port. See [docs/deployment.md](docs/deployment.md#web-interface) and the [frontend design contract](frontend/DESIGN.md).
 
 ## Configuration
 
