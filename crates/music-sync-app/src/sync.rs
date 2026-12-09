@@ -482,7 +482,15 @@ impl App {
         let mut recording = match self.paced(state, || self.media.inspect(&selected)) {
             Ok(recording) => recording,
             Err(Error::Unavailable) => {
-                if approved.is_some() {
+                if let Some(chosen) = &approved {
+                    // A video chosen by ID that YouTube does not know, such as a mistyped one,
+                    // goes back to the owner.
+                    state.candidates.retain(|candidate| {
+                        candidate.source_track_id != *original
+                            || candidate.track_id != *chosen
+                            || candidate.title != candidate.track_id
+                    });
+                    self.store.save(state)?;
                     return Err(Error::Unavailable);
                 }
                 let reference = state
@@ -494,6 +502,9 @@ impl App {
             }
             Err(error) => return Err(error),
         };
+        if let Some(chosen) = &approved {
+            describe_chosen(state, original, chosen, &recording.metadata);
+        }
         let original_metadata = recording.metadata.clone();
         if recording.id == original
             && !recording.album_audio
@@ -1485,4 +1496,19 @@ fn needs_genre(asset: &Asset) -> bool {
             .genre
             .as_deref()
             .is_none_or(|genre| genre.trim().is_empty())
+}
+
+/// Gives a replacement the owner chose by ID alone the title, artist and length YouTube lists.
+fn describe_chosen(state: &mut State, original: &str, chosen: &str, metadata: &Metadata) {
+    for candidate in &mut state.candidates {
+        if candidate.source_track_id == original
+            && candidate.track_id == chosen
+            && candidate.title == candidate.track_id
+            && !metadata.title.is_empty()
+        {
+            candidate.title.clone_from(&metadata.title);
+            candidate.artist.clone_from(&metadata.artist);
+            candidate.duration_secs = metadata.duration_secs;
+        }
+    }
 }

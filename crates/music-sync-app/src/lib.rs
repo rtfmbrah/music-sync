@@ -431,15 +431,15 @@ impl App {
         if !video_id(original) || id == original {
             return Err(Error::Invalid);
         }
+        // Nothing asks YouTube now: the next sync reads the video, within the budget, and
+        // fills in its title.
         self.change(|state| {
             known_missing(state, original)?;
-            let recording = self.paced(state, || self.media.inspect(&id))?;
-            let metadata = recording.metadata;
             Ok(approve_replacement(
                 state,
                 original,
                 &id,
-                (metadata.title, metadata.artist, metadata.duration_secs),
+                (String::new(), None, None),
                 "Chosen by hand.",
             ))
         })

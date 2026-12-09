@@ -1975,13 +1975,40 @@ fn a_track_without_suggestions_takes_a_replacement_chosen_by_hand() {
             .unwrap_err(),
         Error::NotFound
     );
+    // A mistyped video ID is found out at the next sync and goes back to the review.
+    const E: &str = "eeeeeeeeeee";
+    media
+        .inspected
+        .lock()
+        .unwrap()
+        .insert(E.into(), Err(Error::Unavailable));
+    app.replace_track(A, E).unwrap();
+    app.sync(Some(id)).unwrap();
+    let review = app.review().unwrap();
+    let back = review.iter().find(|group| group.track_id == A).unwrap();
+    assert!(back.candidates.is_empty() && back.open());
+    // Choosing a video asks YouTube nothing: it works while YouTube is out of reach.
+    media
+        .inspected
+        .lock()
+        .unwrap()
+        .insert(D.into(), Err(Error::Tool));
     let chosen = app
         .replace_track(A, &format!("https://music.youtube.com/watch?v={D}&si=x"))
         .unwrap();
     assert_eq!(
-        (chosen.track_id.as_str(), chosen.status),
-        (D, CandidateStatus::Approved)
+        (
+            chosen.track_id.as_str(),
+            chosen.title.as_str(),
+            chosen.status
+        ),
+        (D, D, CandidateStatus::Approved)
     );
+    media
+        .inspected
+        .lock()
+        .unwrap()
+        .insert(D.into(), Ok(released(D, "Chosen song")));
     // Choosing a video the search had suggested approves that suggestion instead.
     let suggested = app.replace_track(C, B).unwrap();
     assert_eq!(suggested.reason, searched.candidates[0].reason);
@@ -1989,6 +2016,15 @@ fn a_track_without_suggestions_takes_a_replacement_chosen_by_hand() {
     let state = app.snapshot().unwrap();
     assert_eq!(state.aliases.get(A).map(String::as_str), Some(D));
     assert_eq!(state.aliases.get(C).map(String::as_str), Some(B));
+    let chosen = state
+        .candidates
+        .iter()
+        .find(|c| c.source_track_id == A && c.track_id == D)
+        .unwrap();
+    assert_eq!(
+        (chosen.title.as_str(), chosen.artist.as_deref()),
+        ("Chosen song", Some("Fixture artist"))
+    );
     assert!(app.review().unwrap().iter().all(|group| !group.open()));
 }
 
