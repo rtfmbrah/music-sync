@@ -11,6 +11,7 @@ import { messageOf } from "@/lib/workspace"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
+import LoadingState from "@/components/LoadingState.vue"
 import SyncLog from "@/components/SyncLog.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -125,10 +126,10 @@ async function copy(value: string, success: string, unavailable: string) {
   <PageHeader :title="m.settings" class="settings-header">
     <template #actions><Button variant="outline" :disabled="checking" @click="check"><RotateCw aria-hidden="true" /> {{ checking ? m.checking : m.refreshStatus }}</Button></template>
   </PageHeader>
-  <p v-if="loading" class="muted-state" role="status">{{ m.settingsLoading }}</p>
-  <section v-else-if="status" class="settings-section" aria-labelledby="connection-title">
+  <section v-if="loading || status" class="settings-section" aria-labelledby="connection-title">
     <h2 id="connection-title" class="section-title">{{ m.connections }}</h2>
-    <dl class="settings-list">
+    <LoadingState v-if="loading" kind="lines" :count="2" :label="m.settingsLoading" />
+    <dl v-else-if="status" class="settings-list">
       <div>
         <dt>{{ m.youtubeCookies }}</dt>
         <dd v-if="status.settings.cookies_configured && status.settings.cookies_rejected_at" data-problem>
@@ -147,7 +148,7 @@ async function copy(value: string, success: string, unavailable: string) {
     <PageNotice v-if="libraryLoadError" tone="error">{{ libraryLoadError }}
       <template #action><Button variant="outline" size="sm" @click="loadLibrary">{{ m.retry }}</Button></template>
     </PageNotice>
-    <p v-else-if="!libraryPath" class="muted-state" role="status">{{ m.libraryPathLoading }}</p>
+    <LoadingState v-else-if="!libraryPath" kind="lines" :count="1" :label="m.libraryPathLoading" />
     <form v-else class="form-stack" novalidate @submit.prevent="askMove">
       <FieldGroup>
         <Field :data-invalid="libraryError ? true : undefined">

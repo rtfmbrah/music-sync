@@ -8,7 +8,7 @@ import JobDetails from "@/components/JobDetails.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { api, type ImportReport } from "@/lib/api"
 import { isActive, jobTitle, number } from "@/lib/format"
 import { messageOf, useWorkspace } from "@/lib/workspace"
@@ -78,8 +78,7 @@ const counts = computed(() => result.value ? [
       <Field :data-invalid="formError ? true : undefined">
         <FieldLabel for="import-folder">{{ m.importFolder }}</FieldLabel>
         <FolderPicker id="import-folder" v-model="folder" name="import-folder" :invalid="!!formError"
-          :describedby="formError ? 'import-folder-hint import-folder-error' : 'import-folder-hint'" />
-        <FieldDescription id="import-folder-hint">{{ m.importFolderHint }}</FieldDescription>
+          :describedby="formError ? 'import-folder-error' : undefined" />
         <FieldError v-if="formError" id="import-folder-error">{{ formError }}</FieldError>
       </Field>
     </FieldGroup>

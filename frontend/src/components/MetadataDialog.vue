@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
 import { useForm } from "vee-validate"
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, nextTick, ref, shallowRef, watch } from "vue"
 import { MicVocal } from "@lucide/vue"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api, metadataFields, type Asset, type MetadataField } from "@/lib/api"
+import { api, tagFields, type Asset, type TagField } from "@/lib/api"
 import { lyricsSummary, openLyrics } from "@/lib/lyrics"
 import { messageOf } from "@/lib/workspace"
 
@@ -16,23 +16,36 @@ const props = defineProps<{ asset?: Asset }>()
 const emit = defineEmits<{ saved: [] }>()
 const error = ref("")
 let returnFocus: HTMLElement | null = null
-const names: Record<MetadataField, string> = { title: m.title, artist: m.artist, album: m.album, genre: m.genre, lyrics: m.lyrics }
+const names: Record<TagField, string> = { title: m.title, artist: m.artist, album: m.album, genre: m.genre }
 
-type Fields = Record<MetadataField, string>
-const empty: Fields = { title: "", artist: "", album: "", genre: "", lyrics: "" }
+type Fields = Record<TagField, string>
+const empty: Fields = { title: "", artist: "", album: "", genre: "" }
 const { errors, defineField, handleSubmit, resetForm, isSubmitting, meta } = useForm<Fields>({
   initialValues: empty,
   validationSchema: { title: (value: string) => !!value.trim() || m.enterTitle },
 })
-const fields = metadataFields.map((key) => {
+const fields = tagFields.map((key) => {
   const [value, attributes] = defineField(key)
   return { key, value, attributes }
 })
-const editable = computed(() => fields.filter(field => field.key !== "lyrics"))
+/** The track's lyrics, fetched when the dialog opens: text, null for none, or the state of the request. */
+const lyrics = shallowRef<string | null | "loading" | "failed">("loading")
 const lyricsText = computed(() => {
-  const { lines, synced } = lyricsSummary(props.asset?.lyrics)
+  if (lyrics.value === "loading") return m.lyricsLoading
+  if (lyrics.value === "failed") return m.lyricsLoadFailed
+  const { lines, synced } = lyricsSummary(lyrics.value)
   return lines ? m.lyricsLines(lines, synced) : m.noLyrics
 })
+
+async function fetchLyrics(id: string) {
+  lyrics.value = "loading"
+  try {
+    const { lyrics: text } = await api.lyrics(id)
+    if (props.asset?.id === id) lyrics.value = text
+  } catch {
+    if (props.asset?.id === id) lyrics.value = "failed"
+  }
+}
 
 // Long lyrics get their own panel, so this dialog stays short.
 function editLyrics() {
@@ -47,9 +60,10 @@ watch(open, (value) => {
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     error.value = ""
     const values: Fields = { ...empty }
-    for (const field of metadataFields)
+    for (const field of tagFields)
       values[field] = props.asset?.[field] ?? ""
     resetForm({ values })
+    if (props.asset) void fetchLyrics(props.asset.id)
   }
 })
 
@@ -70,7 +84,7 @@ const submit = handleSubmit(async (form) => {
   if (!asset)
     return
   const changed: Partial<Fields> = {}
-  for (const field of metadataFields) {
+  for (const field of tagFields) {
     const value = form[field].trim()
     if (value !== (asset[field] ?? "").trim())
       changed[field] = value
@@ -96,7 +110,7 @@ const submit = handleSubmit(async (form) => {
       </DialogHeader>
       <form class="flex flex-col gap-5" novalidate @submit="submit">
         <FieldGroup>
-          <Field v-for="field in editable" :key="field.key" :data-invalid="errors[field.key] ? true : undefined">
+          <Field v-for="field in fields" :key="field.key" :data-invalid="errors[field.key] ? true : undefined">
             <FieldLabel :for="`metadata-${field.key}`">{{ names[field.key] }}</FieldLabel>
             <Input :id="`metadata-${field.key}`" v-model="field.value.value" v-bind="field.attributes.value" :name="field.key"
               autocomplete="off" :required="field.key === 'title'" :aria-invalid="!!errors[field.key]" />
@@ -107,7 +121,7 @@ const submit = handleSubmit(async (form) => {
             <div class="lyrics-field">
               <span class="text-muted-foreground">{{ lyricsText }}</span>
               <Button type="button" variant="outline" size="sm" :disabled="meta.dirty" @click="editLyrics">
-                <MicVocal aria-hidden="true" /> {{ asset?.lyrics ? m.editLyricsLong : m.writeLyrics }}
+                <MicVocal aria-hidden="true" /> {{ asset?.has_lyrics ? m.editLyricsLong : m.writeLyrics }}
               </Button>
               <span v-if="meta.dirty" class="busy-hint">{{ m.saveTagsFirst }}</span>
             </div>

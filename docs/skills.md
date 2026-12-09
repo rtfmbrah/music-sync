@@ -12,6 +12,8 @@ Two instruction-only design skills were also vendored for the Web UI. [`frontend
 
 Three instruction-only backend and review skills were vendored on 2026-12-09. [`rust-best-practices`](../.agents/skills/rust-best-practices/SKILL.md) and [`rust-review`](../.agents/skills/rust-review/SKILL.md) come from [morganlinton/BeautifulRust](https://github.com/morganlinton/BeautifulRust) at commit `b9718436d77ee7bcf17cdcb6aa27628feb95d97a` (MIT). The review skill only reads and reports; its lint files are copied as text and not used yet. [`deslop`](../.agents/skills/deslop/SKILL.md) comes from [cursor/plugins](https://github.com/cursor/plugins) at commit `1d1b72adc74c5cfef7a5fbcf8efffb6987f925ce` (MIT). Each has a Music Sync note at the top, and the licences and local edits are in the provenance file.
 
+Two more instruction-only skills were vendored on 2026-12-09 for the Vue and performance work. [`vue-best-practices`](../.agents/skills/vue-best-practices/SKILL.md) comes from [vuejs-ai/skills](https://github.com/vuejs-ai/skills) at commit `198f0cd8f7f9c0a3d9b566ccc16de6677519ee78` (MIT). [`web-performance`](../.agents/skills/web-performance/SKILL.md) comes from [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills) at commit `afa8da942115f2961fdbfa80807ea0b232ff6c00` (MIT), and its `RUM.md` reference is not vendored. The frontend design contract and `music-sync-frontend` take precedence where they differ. Each skill has a Music Sync note at the top.
+
 Documentation work is delegated to the `docs-writer` subagent, defined in [`.claude/agents/docs-writer.md`](../.claude/agents/docs-writer.md). It runs on Haiku at low effort.
 
 ## Shortlist

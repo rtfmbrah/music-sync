@@ -16,9 +16,14 @@ export type SourceInput = Pick<Source, "kind" | "url" | "name">
 export const metadataFields = ["title", "artist", "album", "genre", "lyrics"] as const
 export type MetadataField = (typeof metadataFields)[number]
 export type Metadata = Partial<Record<MetadataField, string | null>>
+/** The tags the tag editor shows as fields; lyrics have their own panel. */
+export const tagFields = ["title", "artist", "album", "genre"] as const
+export type TagField = (typeof tagFields)[number]
 
-export type Asset = Metadata & {
+/** A library track. Lyrics are large, so the status only says whether a track has them. */
+export type Asset = Partial<Record<TagField, string | null>> & {
   id: string
+  has_lyrics?: boolean
   track_id?: string
   title: string
   path: string
@@ -245,5 +250,6 @@ export const api = {
     request<Candidate>(`/review/${encodeURIComponent(trackId)}/library`, "POST", { track }),
   uploadReplacement,
   decideCandidate: (id: number, action: "approve" | "dismiss") => request<void>(`/candidates/${id}`, "POST", { action }),
+  lyrics: (id: string) => request<{ lyrics: string | null }>(`/library/${encodeURIComponent(id)}/lyrics`),
   saveMetadata: (id: string, metadata: Metadata) => request<void>(`/library/${encodeURIComponent(id)}/metadata`, "PUT", metadata),
 }

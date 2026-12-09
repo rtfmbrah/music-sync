@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref } from "vue"
 import { m } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
+import LoadingState from "@/components/LoadingState.vue"
 
 const lines = ref<string[]>([])
 const loaded = ref(false)
@@ -91,6 +92,7 @@ onUnmounted(() => { active = false; stop(); document.removeEventListener("visibi
   </div>
   <div ref="viewport" class="sync-log-output" tabindex="0" role="region" :aria-label="m.logOutput" @scroll="onScroll">
     <pre v-if="lines.length">{{ lines.join('\n') }}</pre>
-    <p v-else>{{ loaded ? m.logEmpty : failed ? m.logUnavailable : paused ? m.logPaused : m.logLoading }}</p>
+    <LoadingState v-else-if="!loaded && !failed && !paused" kind="lines" :count="6" :label="m.logLoading" />
+    <p v-else>{{ loaded ? m.logEmpty : failed ? m.logUnavailable : m.logPaused }}</p>
   </div>
 </template>

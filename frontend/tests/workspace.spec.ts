@@ -1,6 +1,6 @@
 import { createRequire } from "node:module"
 import { expect, test, type Page } from "@playwright/test"
-import type { Asset, Candidate, ImportReport, Job, Playlist, PlaylistEditEntry, Source, SourceInput } from "../src/lib/api"
+import type { Asset, Candidate, ImportReport, Job, Metadata, Playlist, PlaylistEditEntry, Source, SourceInput } from "../src/lib/api"
 
 const require = createRequire(import.meta.url)
 const coverUrl = "/api/library/AAAAAAA0001/cover?v=1"
@@ -48,7 +48,8 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
   const baseline = options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
   let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount }
   const assets: Asset[] = [{ id: "AAAAAAA0001", title: "Morning Cut", artist: options.artist ?? "Example Artist", album: "Example release", path: "Artists/Example Artist/Example release/Morning Cut.opus", cover_url: coverUrl }]
-  if (options.lyrics) assets[0].lyrics = options.lyrics
+  let lyrics = options.lyrics ?? null
+  assets[0].has_lyrics = !!lyrics
   const candidates: Candidate[] = [{ id: 4, title: "Night Version", artist: "Example Artist", source_track_id: "AAAAAAA0001", track_id: "CCCCCCC0003",
     reason: "Matching audio fingerprint. Review the recording and release.", status: "pending", duration_secs: 213, original_duration_secs: 212 }]
   if (options.groupedCandidates) candidates.push(
@@ -245,9 +246,16 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
         candidates.filter(candidate => candidate.id !== chosen.id && candidate.source_track_id === chosen.source_track_id).forEach(candidate => candidate.status = "dismissed")
       return noContent()
     }
+    if (path === "/api/library/AAAAAAA0001/lyrics")
+      return route.fulfill({ json: { lyrics } })
     if (path === "/api/library/AAAAAAA0001/metadata" && method === "PUT") {
+      const { lyrics: written, ...tags } = request.postDataJSON() as Metadata
       writes.push(request.postDataJSON())
-      Object.assign(assets[0], request.postDataJSON(), { overridden: true })
+      if (written !== undefined) {
+        lyrics = written || null
+        assets[0].has_lyrics = !!lyrics
+      }
+      Object.assign(assets[0], tags, { overridden: true })
       return noContent()
     }
 
@@ -347,9 +355,11 @@ test("aligns original and shared playlist rows at one height", async ({ page }) 
 test("shows track and album covers, with a glyph where a track has none", async ({ page }) => {
   await mockApi(page)
   await page.goto("/#/library")
+  await page.getByRole("button", { name: "Albums" }).click()
   const album = page.locator("details.album").first()
   await expect(album.locator("summary .cover-art img")).toHaveJSProperty("complete", true)
-  await album.locator("summary").click()
+  // A library with one album shows it open.
+  await expect(album).toHaveAttribute("open", "")
   const row = album.locator(".asset-row").first()
   await expect(row.locator(".cover-art img")).toHaveAttribute("src", coverUrl)
   expect(await row.locator(".cover-art img").evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
@@ -1105,4 +1115,76 @@ test("shows the result of an action in a bubble over the content without moving 
   await expect(done).toBeVisible()
   await page.clock.fastForward(5_500)
   await expect(done).toBeHidden()
+})
+
+test("lists every track under its first letter and sorts by another field", async ({ page }) => {
+  await mockApi(page)
+  const assets: Asset[] = [
+    { id: "TTTTTTT0001", title: "Zebra Crossing", artist: "Beta Band", album: "Night", path: "a/1.opus" },
+    { id: "TTTTTTT0002", title: "apple tree", artist: "Zeta", album: "Morning", path: "a/2.opus" },
+    { id: "TTTTTTT0003", title: "Éclair", artist: "Alpha", album: "Night", path: "a/3.opus" },
+    { id: "TTTTTTT0004", title: "99 Problems", artist: "Alpha", album: null, path: "a/4.opus" },
+  ]
+  await page.route("**/api/status", route => route.fulfill({ json: { tracks: 4, albums: 2, assets,
+    settings: { cookies_configured: true, navidrome_configured: false } } }))
+  await page.goto("/#/library")
+  const list = page.getByRole("list", { name: "Tracks" })
+  await expect(list.getByRole("heading")).toHaveText(["A", "E", "Z", "#"])
+  await expect(list.locator(".record-title")).toHaveText(["apple tree", "Éclair", "Zebra Crossing", "99 Problems"])
+
+  await page.getByLabel("Sort by").selectOption("artist")
+  await expect(list.getByRole("heading")).toHaveText(["A", "B", "Z"])
+  await expect(list.locator(".record-title")).toHaveText(["99 Problems", "Éclair", "Zebra Crossing", "apple tree"])
+
+  // Every word of the search has to match, in any field.
+  await page.getByLabel("Search library").fill("night alpha")
+  await expect(list.locator(".record-title")).toHaveText(["Éclair"])
+
+  await page.reload()
+  await expect(page.getByLabel("Sort by")).toHaveValue("artist")
+  await expect(page.getByRole("button", { name: "Tracks" })).toHaveAttribute("aria-pressed", "true")
+})
+
+test("renders only the tracks on screen and jumps to a letter", async ({ page }) => {
+  await mockApi(page)
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  const assets: Asset[] = Array.from({ length: 2000 }, (_, index) => ({
+    id: `V${String(index).padStart(10, "0")}`, title: `${letters[index % 26]}ight drive ${index}`, artist: "Example Artist",
+    album: `Album ${index % 40}`, path: `Artists/Example/${index}.opus`,
+  }))
+  await page.route("**/api/status", route => route.fulfill({ json: { tracks: assets.length, albums: 40, assets,
+    settings: { cookies_configured: true, navidrome_configured: false } } }))
+  await page.goto("/#/library")
+  const list = page.getByRole("list", { name: "Tracks" })
+  await expect(list.locator(".asset-row").first()).toBeVisible()
+  expect(await list.locator(".asset-row").count()).toBeLessThan(60)
+
+  await page.getByRole("button", { name: "Jump to Q" }).click()
+  await expect(list.getByRole("heading", { name: "Q", exact: true })).toBeInViewport()
+  await expect(list.locator(".record-title").filter({ hasText: /^Qight drive 16$/ })).toBeVisible()
+
+  // Albums and folders render their tracks only when opened.
+  await page.getByRole("button", { name: "Albums" }).click()
+  await expect(page.locator("details.album")).toHaveCount(40)
+  await expect(page.locator(".album-list .asset-row")).toHaveCount(0)
+  await page.locator("details.album summary").first().click()
+  await expect(page.locator(".album-list .asset-row")).toHaveCount(50)
+})
+
+test("shows the shape of the page while it loads", async ({ page }) => {
+  await mockApi(page)
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route("**/api/status", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto("/#/library")
+  const loading = page.getByRole("status").filter({ hasText: "Loading library…" })
+  await expect(loading).toBeVisible()
+  await expect(loading.locator(".skeleton").first()).toBeVisible()
+  await expect(page.getByLabel("Search library")).toBeVisible()
+  release()
+  await expect(loading).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Play Morning Cut" })).toBeVisible()
 })

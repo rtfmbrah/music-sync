@@ -25,7 +25,7 @@ mod sources;
 mod sync_log;
 
 use guard::local_request;
-use media::{cover, track_audio, track_cover};
+use media::{cover, track_audio, track_cover, track_lyrics};
 use review::{
     MAX_UPLOAD, candidate_action, candidates, edit_metadata, replace_from_library, replace_track,
     review, search_replacements, upload_replacement,
@@ -174,6 +174,7 @@ fn router(state: Web) -> Router {
         .route("/api/library/:id/metadata", put(edit_metadata))
         .route("/api/library/:id/cover", get(track_cover))
         .route("/api/library/:id/audio", get(track_audio))
+        .route("/api/library/:id/lyrics", get(track_lyrics))
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), local_request))
         .with_state(state)

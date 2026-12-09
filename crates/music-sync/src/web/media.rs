@@ -12,7 +12,9 @@ use music_sync_app::{
     ports::Error,
 };
 
-use super::{Web, blocked, failure};
+use serde_json::json;
+
+use super::{Web, blocked, failure, work};
 
 /// Present once a sync embedded or found a cover. The version changes with the cover, so the
 /// browser may keep the image for as long as the URL stays the same.
@@ -108,6 +110,20 @@ pub(super) fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
         _ => return None,
     };
     (start <= end).then_some((start, end))
+}
+
+/// Lyrics of one library track. The status leaves them out, because they are large.
+pub(super) async fn track_lyrics(State(web): State<Web>, Path(id): Path<String>) -> Response {
+    work(move || {
+        let state = web.app.snapshot()?;
+        let asset = state.assets.get(&id).ok_or(Error::NotFound)?;
+        let mut metadata = asset.metadata.clone();
+        if let Some(edit) = &asset.edits {
+            edit.apply(&mut metadata);
+        }
+        Ok(json!({ "lyrics": metadata.lyrics }))
+    })
+    .await
 }
 
 pub(super) async fn track_cover(State(web): State<Web>, Path(id): Path<String>) -> Response {

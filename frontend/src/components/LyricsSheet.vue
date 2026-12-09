@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, nextTick, ref, shallowRef, watch } from "vue"
 import { DialogClose, DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui"
 import { BookOpenText, FileUp, Pause, PencilLine, Play, Timer, X } from "@lucide/vue"
 import CoverArt from "@/components/CoverArt.vue"
+import LoadingState from "@/components/LoadingState.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import DialogOverlay from "@/components/ui/dialog/DialogOverlay.vue"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
@@ -28,7 +30,9 @@ const editor = ref<HTMLTextAreaElement>()
 const fileInput = ref<HTMLInputElement>()
 const lineElements = ref<HTMLElement[]>([])
 
-const saved = computed(() => asset.value?.lyrics ?? "")
+/** The stored lyrics, fetched when the panel opens; the status only says whether there are any. */
+const saved = shallowRef("")
+const fetching = shallowRef<"loading" | "ready" | "failed">("ready")
 const parsed = computed(() => parseLyrics(saved.value))
 const dirty = computed(() => mode.value === "edit" && draft.value.trimEnd() !== saved.value.trimEnd())
 const isCurrent = computed(() => !!asset.value && current.value?.id === asset.value.id)
@@ -41,8 +45,23 @@ const open = computed({
 watch(() => lyricsPanel.id, (id) => {
   error.value = ""
   confirmDiscard.value = null
-  if (id) lyricsPanel.edit ? startEdit() : (mode.value = "read")
+  mode.value = "read"
+  if (id) void fetchLyrics(id)
 })
+
+async function fetchLyrics(id: string) {
+  saved.value = ""
+  fetching.value = "loading"
+  try {
+    const { lyrics } = await api.lyrics(id)
+    if (lyricsPanel.id !== id) return
+    saved.value = lyrics ?? ""
+    fetching.value = "ready"
+    if (lyricsPanel.edit) startEdit()
+  } catch {
+    if (lyricsPanel.id === id) fetching.value = "failed"
+  }
+}
 
 function startEdit() {
   draft.value = saved.value
@@ -140,6 +159,7 @@ async function save() {
   error.value = ""
   try {
     await api.saveMetadata(asset.value.id, { lyrics: draft.value.trimEnd() })
+    saved.value = draft.value.trimEnd()
     await refresh()
     report(m.lyricsSaved)
     mode.value = "read"
@@ -168,7 +188,8 @@ async function save() {
         </header>
 
         <div class="lyrics-tools">
-          <ToggleGroup :model-value="mode" variant="outline" type="single" :aria-label="m.lyricsMode" @update:model-value="setMode">
+          <ToggleGroup :model-value="mode" variant="outline" type="single" :aria-label="m.lyricsMode" :disabled="fetching !== 'ready'"
+            @update:model-value="setMode">
             <ToggleGroupItem value="read" :aria-label="m.readLyrics"><BookOpenText aria-hidden="true" /> {{ m.readLyrics }}</ToggleGroupItem>
             <ToggleGroupItem value="edit" :aria-label="m.editLyrics"><PencilLine aria-hidden="true" /> {{ m.editLyrics }}</ToggleGroupItem>
           </ToggleGroup>
@@ -179,7 +200,11 @@ async function save() {
         </div>
 
         <div v-if="mode === 'read'" class="lyrics-body" @wheel.passive="pauseFollow" @touchmove.passive="pauseFollow">
-          <ol v-if="parsed.lines.length" class="lyric-lines" :data-synced="parsed.synced">
+          <LoadingState v-if="fetching === 'loading'" kind="lines" :count="10" :label="m.lyricsLoading" />
+          <PageNotice v-else-if="fetching === 'failed'" tone="error">{{ m.lyricsLoadFailed }}
+            <template #action><Button variant="outline" size="sm" @click="shown && fetchLyrics(shown.id)">{{ m.retry }}</Button></template>
+          </PageNotice>
+          <ol v-else-if="parsed.lines.length" class="lyric-lines" :data-synced="parsed.synced">
             <li v-for="(line, index) in parsed.lines" :key="index" ref="lineElements">
               <button v-if="line.time != null" type="button" class="lyric-line" :aria-current="index === active ? 'true' : undefined"
                 :title="m.playFrom(clockTime(line.time))" @click="playLine(line.time)">

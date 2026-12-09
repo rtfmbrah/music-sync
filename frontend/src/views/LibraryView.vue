@@ -1,33 +1,51 @@
 <script setup lang="ts">
-import { locale, m } from "@/lib/i18n"
-import { ChevronRight, Disc3, FolderTree } from "@lucide/vue"
-import { computed, ref } from "vue"
+import { m } from "@/lib/i18n"
+import { ChevronRight, Disc3, FolderTree, Music } from "@lucide/vue"
+import { refDebounced, useStorage } from "@vueuse/core"
+import { computed, ref, shallowRef } from "vue"
 import FolderItems from "@/components/FolderItems.vue"
+import LazyDetails from "@/components/LazyDetails.vue"
 import LibraryItem from "@/components/LibraryItem.vue"
+import LibraryTracks from "@/components/LibraryTracks.vue"
+import LoadingState from "@/components/LoadingState.vue"
 import MetadataDialog from "@/components/MetadataDialog.vue"
 import CoverArt from "@/components/CoverArt.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { Asset } from "@/lib/api"
-import { albumList, folderTree } from "@/lib/library"
+import { albumList, folderTree, search, searchIndex, trackSorts, type TrackSort } from "@/lib/library"
 import { useWorkspace } from "@/lib/workspace"
 
+const views = ["tracks", "albums", "tree"] as const
+type View = (typeof views)[number]
+
 const { status, loading, error, refresh, report } = useWorkspace()
-const view = ref<"albums" | "tree">("albums")
-const query = ref("")
+const view = useStorage<View>("music-sync.library-view", "tracks")
+const sort = useStorage<TrackSort>("music-sync.library-sort", "title")
+const query = shallowRef("")
+// Filtering waits for a pause in typing, so each key press stays instant.
+const term = refDebounced(query, 150)
 const editing = ref<Asset>()
-const editOpen = ref(false)
-const filtered = computed(() => {
-  const entries = status.value?.assets ?? []
-  const term = query.value.trim().toLocaleLowerCase(locale)
-  return term ? entries.filter(asset => [asset.title, asset.artist, asset.album, asset.path]
-    .some(field => field?.toLocaleLowerCase(locale).includes(term))) : entries
-})
-const albums = computed(() => albumList(filtered.value))
-const tree = computed(() => folderTree(filtered.value))
+const editOpen = shallowRef(false)
+
+const index = computed(() => searchIndex(status.value?.assets ?? []))
+const filtered = computed(() => search(index.value, term.value))
+// Only the chosen view builds its groups.
+const albums = computed(() => view.value === "albums" ? albumList(filtered.value) : [])
+const tree = computed(() => view.value === "tree" ? folderTree(filtered.value) : null)
+
+function setView(value: unknown) {
+  if (views.includes(value as View)) view.value = value as View
+}
+
+function setSort(value: string | undefined) {
+  if (trackSorts.includes(value as TrackSort)) sort.value = value as TrackSort
+}
 
 function edit(asset: Asset) {
   editing.value = asset
@@ -38,34 +56,46 @@ function edit(asset: Asset) {
 <template>
   <PageHeader :title="m.library">
     <p v-if="status" class="source-summary">{{ m.librarySize(status.tracks, status.albums) }}</p>
+    <p v-else-if="loading" class="source-summary"><Skeleton /></p>
   </PageHeader>
-  <p v-if="loading" class="muted-state" role="status">{{ m.libraryLoading }}</p>
-  <template v-else-if="status">
-    <div v-if="status.assets.length" class="library-tools">
-      <FieldGroup class="library-search"><Field>
-        <FieldLabel class="sr-only" for="library-search">{{ m.librarySearch }}</FieldLabel>
-        <Input id="library-search" v-model="query" type="search" name="search" autocomplete="off" :placeholder="m.librarySearchPlaceholder" />
-      </Field></FieldGroup>
-      <ToggleGroup :model-value="view" variant="outline" type="single" :aria-label="m.libraryView"
-        @update:model-value="value => { if (value === 'albums' || value === 'tree') view = value }">
-        <ToggleGroupItem value="albums" :aria-label="m.albums"><Disc3 aria-hidden="true" /> {{ m.albums }}</ToggleGroupItem>
-        <ToggleGroupItem value="tree" :aria-label="m.folders"><FolderTree aria-hidden="true" /> {{ m.folders }}</ToggleGroupItem>
+  <div v-if="loading || status?.assets.length" class="library-tools">
+    <FieldGroup class="library-search"><Field>
+      <FieldLabel class="sr-only" for="library-search">{{ m.librarySearch }}</FieldLabel>
+      <Input id="library-search" v-model="query" type="search" name="search" autocomplete="off" :placeholder="m.librarySearchPlaceholder" />
+    </Field></FieldGroup>
+    <div class="library-tools-end">
+      <label v-if="view === 'tracks'" class="library-sort">
+        <span>{{ m.sortBy }}</span>
+        <NativeSelect :model-value="sort" name="sort" @update:model-value="setSort">
+          <option value="title">{{ m.title }}</option>
+          <option value="artist">{{ m.artist }}</option>
+          <option value="album">{{ m.album }}</option>
+        </NativeSelect>
+      </label>
+      <ToggleGroup :model-value="view" variant="outline" type="single" :aria-label="m.libraryView" @update:model-value="setView">
+        <ToggleGroupItem value="tracks" :aria-label="m.tracks"><Music aria-hidden="true" /> <span class="view-label">{{ m.tracks }}</span></ToggleGroupItem>
+        <ToggleGroupItem value="albums" :aria-label="m.albums"><Disc3 aria-hidden="true" /> <span class="view-label">{{ m.albums }}</span></ToggleGroupItem>
+        <ToggleGroupItem value="tree" :aria-label="m.folders"><FolderTree aria-hidden="true" /> <span class="view-label">{{ m.folders }}</span></ToggleGroupItem>
       </ToggleGroup>
     </div>
+  </div>
 
+  <LoadingState v-if="loading" :label="m.libraryLoading" :count="8" />
+  <template v-else-if="status">
     <EmptyState v-if="!filtered.length && !error" :title="status.assets.length ? m.noMatches : m.emptyLibrary"
       :description="status.assets.length ? m.tryAnotherSearch : undefined" />
+    <LibraryTracks v-else-if="view === 'tracks'" :assets="filtered" :sort="sort" @edit="edit" />
     <div v-else-if="view === 'albums'" class="album-list">
-      <details v-for="[album, assets] in albums" :key="album" class="album" :open="albums.length === 1">
-        <summary>
+      <LazyDetails v-for="album in albums" :key="album.name" class="album" :open="albums.length === 1">
+        <template #summary>
           <ChevronRight class="folder-chevron" :size="16" aria-hidden="true" />
-          <CoverArt :url="assets.find(asset => asset.cover_url)?.cover_url" kind="album" />
-          <strong class="wrap-anywhere">{{ album }}</strong><span>{{ m.trackCount(assets.length) }}</span>
-        </summary>
-        <ul><LibraryItem v-for="asset in assets" :key="asset.id" :asset="asset" :queue="assets" @edit="edit" /></ul>
-      </details>
+          <CoverArt :url="album.cover" kind="album" />
+          <strong class="wrap-anywhere">{{ album.name }}</strong><span>{{ m.trackCount(album.assets.length) }}</span>
+        </template>
+        <ul><LibraryItem v-for="asset in album.assets" :key="asset.id" :asset="asset" :queue="album.assets" @edit="edit" /></ul>
+      </LazyDetails>
     </div>
-    <div v-else class="folder-tree"><FolderItems :folder="tree" @edit="edit" /></div>
+    <div v-else-if="tree" class="folder-tree"><FolderItems :folder="tree" @edit="edit" /></div>
   </template>
 
   <MetadataDialog v-model:open="editOpen" :asset="editing" @saved="report(m.metadataSaved); refresh()" />

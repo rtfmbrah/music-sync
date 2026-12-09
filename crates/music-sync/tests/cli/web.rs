@@ -269,6 +269,8 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
     assert!(invalid.starts_with("HTTP/1.1 400"), "{invalid}");
     let audio = call("GET", "/api/library/aaaaaaaaaaa/audio", "");
     assert!(audio.starts_with("HTTP/1.1 404"), "{audio}");
+    let lyrics = call("GET", "/api/library/aaaaaaaaaaa/lyrics", "");
+    assert!(lyrics.starts_with("HTTP/1.1 404"), "{lyrics}");
 
     // Cookies uploaded through the UI are stored privately and never echoed.
     let marker = "fixture_web_cookie_value_do_not_echo";

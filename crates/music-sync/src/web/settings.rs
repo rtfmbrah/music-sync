@@ -22,7 +22,7 @@ pub(super) async fn status(State(web): State<Web>) -> Response {
         let assets = state.assets.values().map(|asset| {
             let mut metadata = asset.metadata.clone();
             if let Some(edit) = &asset.edits { edit.apply(&mut metadata); }
-            json!({"id":asset.id,"title":metadata.title,"artist":metadata.artist,"album":metadata.album,"genre":metadata.genre,"lyrics":metadata.lyrics,"duration_secs":metadata.duration_secs,"path":asset.path,"overridden":asset.edits.is_some(),"cover_url":track_cover_url(asset)})
+            json!({"id":asset.id,"title":metadata.title,"artist":metadata.artist,"album":metadata.album,"genre":metadata.genre,"has_lyrics":metadata.lyrics.is_some(),"duration_secs":metadata.duration_secs,"path":asset.path,"overridden":asset.edits.is_some(),"cover_url":track_cover_url(asset)})
         }).collect::<Vec<_>>();
         Ok(json!({"tracks":state.assets.len(),"albums":albums(&state),"assets":assets,"settings":{"cookies_configured":cookies::configured(&web.cookie_file),"cookies_rejected_at":cookies::rejected_at(&web.cookie_file),"navidrome_configured":web.navidrome_configured,"sync_interval_seconds":web.sync_interval_seconds,"log_file":web.log_file}}))
     }).await

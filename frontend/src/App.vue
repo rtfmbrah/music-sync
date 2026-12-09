@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { Activity, AudioLines, CircleHelp, FolderInput, LibraryBig, ListMusic, Settings2 } from "@lucide/vue"
+import { Activity, CircleHelp, FolderInput, LibraryBig, ListMusic, Settings2 } from "@lucide/vue"
 import { nextTick, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import { Button } from "@/components/ui/button"
+import BrandMark from "@/components/BrandMark.vue"
 import LyricsSheet from "@/components/LyricsSheet.vue"
 import MessageBubble from "@/components/MessageBubble.vue"
 import PageNotice from "@/components/PageNotice.vue"
@@ -37,7 +38,7 @@ watch(() => route.path, async (path, previous) => {
   <div class="app-shell">
     <aside class="rail" :aria-label="m.workspace">
       <RouterLink class="brand" to="/sources" :aria-label="m.brandLabel">
-        <AudioLines :size="20" :stroke-width="2" aria-hidden="true" />
+        <BrandMark />
         Music Sync
       </RouterLink>
       <nav class="rail-nav" :aria-label="m.navigation">

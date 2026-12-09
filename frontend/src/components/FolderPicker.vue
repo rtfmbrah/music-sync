@@ -3,6 +3,7 @@ import { m } from "@/lib/i18n"
 import { ChevronRight, CornerLeftUp, Folder, FolderOpen } from "@lucide/vue"
 import { computed, nextTick, ref } from "vue"
 import { Button } from "@/components/ui/button"
+import LoadingState from "@/components/LoadingState.vue"
 import { FieldError } from "@/components/ui/field"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -91,7 +92,8 @@ function choose() {
       </nav>
       <FieldError v-if="error">{{ error }}</FieldError>
       <div ref="list" class="folder-list" tabindex="-1" :aria-busy="loading">
-        <p v-if="!listing" class="folder-list-state" role="status">{{ loading ? m.foldersLoading : "" }}</p>
+        <LoadingState v-if="!listing && loading" kind="lines" :count="5" :label="m.foldersLoading" class="folder-list-state" />
+        <p v-else-if="!listing" class="folder-list-state"></p>
         <ul v-else :aria-label="m.subfoldersOf(listing.path)" @keydown="step">
           <li v-if="listing.parent">
             <button type="button" class="folder-row" @click="browse(listing.parent, true)">

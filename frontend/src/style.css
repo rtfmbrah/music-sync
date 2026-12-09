@@ -286,6 +286,46 @@ a.record-title:hover { text-decoration: underline; }
 .album[open] > summary .folder-chevron, .folder-node[open] > summary .folder-chevron { transform: rotate(90deg); }
 .album > ul, .folder-node > ul { border-top: 1px solid var(--border); padding-inline-start: clamp(.5rem, 2vw, 1.5rem); }
 .folder-node span { overflow-wrap: anywhere; }
+.library-tools-end { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.library-sort { display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-meta); }
+
+/* Tracks: one list, grouped by first letter. Rows sit at fixed heights so only the ones on
+   screen are in the page; the current letter sticks to the top while its tracks pass. */
+.track-browser { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.library-tracks { position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.library-tracks > li { position: absolute; inset: 0 0 auto; }
+.library-tracks > .track-letter[data-sticky] { position: sticky; top: 0; z-index: 1; }
+.track-letter { display: flex; align-items: flex-end; padding: 0 .875rem .375rem; background: var(--card); border-block: 1px solid var(--border); }
+.track-letter[data-first] { border-top-color: transparent; border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+.track-letter h3 { font-size: var(--text-meta); font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.track-list-row { background: var(--card); }
+.track-letter + .track-list-row { border-top: 0; }
+.track-list-row .record-title, .track-list-row .record-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.asset-album { flex: 0 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter-index { position: sticky; top: 1rem; display: flex; flex-direction: column; }
+.letter-index button { width: 1.75rem; height: 1.375rem; border-radius: calc(var(--radius) - 3px); color: var(--muted-foreground); font-size: .72rem; font-weight: 600; }
+.letter-index button:hover { color: var(--foreground); background: var(--hover); }
+.letter-index button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+
+/* Loading: grey shapes of the content to come. They fade in after a moment, so a fast load
+   shows the content straight away instead of a flash of grey. */
+.skeleton { border-radius: calc(var(--radius) - 2px); background: color-mix(in oklab, var(--foreground) 9%, transparent); animation: skeleton-in .2s ease-out .15s both, skeleton-pulse 1.6s ease-in-out .35s infinite; }
+@keyframes skeleton-in { from { opacity: 0; } }
+@keyframes skeleton-pulse { 50% { opacity: .55; } }
+.skeleton-line { height: .75rem; }
+.skeleton-meta { height: .625rem; }
+.skeleton-thumb { flex: none; width: 2.5rem; height: 2.5rem; }
+.skeleton-header { flex: none; width: 4.5rem; height: 4.5rem; border-radius: var(--radius); }
+.loading-state .playlist-identity .record-main { gap: .625rem; }
+.skeleton-cover { aspect-ratio: 1; width: 100%; border-radius: var(--radius); }
+.skeleton-row { display: flex; gap: .75rem; align-items: center; min-height: var(--row-record); padding: .5rem .875rem; }
+.skeleton-row + .skeleton-row { border-top: 1px solid var(--border); }
+.skeleton-row .record-main { gap: .5rem; }
+.record-list[data-kind="tracks"] .skeleton-row { min-height: var(--row-track); padding-block: 0; }
+.record-list[data-kind="tracks"] .skeleton-thumb { width: 1.75rem; height: 1.75rem; }
+.loading-state .source-tile { gap: .625rem; }
+.source-summary > .skeleton { display: inline-block; width: 13rem; height: .75rem; vertical-align: middle; }
+.skeleton-lines { display: grid; gap: .875rem; padding-block: .75rem; }
 
 /* Review */
 /* Review: a card for each missing track, its suggestions listed under it. */
@@ -370,10 +410,13 @@ a.record-title:hover { text-decoration: underline; }
   .page-header > .page-actions span > [data-slot="button"] { width: 100%; }
   .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 5.5rem + env(safe-area-inset-bottom)); }
   .nav-count { display: none; }
+  .track-browser { grid-template-columns: minmax(0, 1fr); }
+  .letter-index { display: none; }
   .workspace { padding-top: 1.75rem; padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 680px) {
+  .asset-album { display: none; }
   .playlist-columns { grid-template-columns: minmax(0, 1fr); }
   .source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem .875rem; }
   .review-where { display: none; }
@@ -383,6 +426,11 @@ a.record-title:hover { text-decoration: underline; }
   .job-line { flex-wrap: wrap; }
   .job-aside { flex-basis: 100%; margin-inline-start: 1.625rem; }
   .job-steps { padding-inline-start: 1.25rem; }
+}
+
+@media (max-width: 360px) {
+  /* The view switch keeps its icons; each item keeps its name for screen readers. */
+  .library-tools .view-label { display: none; }
 }
 
 @media (max-width: 440px) {
@@ -454,7 +502,7 @@ a.record-title:hover { text-decoration: underline; }
 /* Pressing sync turns its icon twice: it starts slowly, spins fast and settles. */
 .sync-icon.spinning { animation: sync-spin .9s cubic-bezier(.65, 0, .35, 1); }
 @keyframes sync-spin { to { transform: rotate(720deg); } }
-@media (prefers-reduced-motion: reduce) { .sync-icon.spinning { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sync-icon.spinning, .skeleton { animation: none; } }
 
 /* Touch screens get 44px targets for row and tile actions that are not in fixed-height track rows. */
 @media (pointer: coarse) {

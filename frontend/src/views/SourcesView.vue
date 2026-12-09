@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import EmptyState from "@/components/EmptyState.vue"
+import { Skeleton } from "@/components/ui/skeleton"
+import LoadingState from "@/components/LoadingState.vue"
 import JobDetails from "@/components/JobDetails.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
@@ -66,6 +68,7 @@ function spin(event: MouseEvent) {
 <template>
   <PageHeader :title="m.sources">
     <p v-if="!loading && !error && status" class="source-summary">{{ m.sourceSummary(sources.length, status.tracks, status.albums) }}</p>
+    <p v-else-if="loading" class="source-summary"><Skeleton /></p>
     <template #actions>
       <Button variant="outline" @click="edit()"><Plus aria-hidden="true" /> {{ m.addSource }}</Button>
       <Button :disabled="!sources.length || syncBusy || !!activeJob" @click="spin($event); sync()"><RefreshCw class="sync-icon" aria-hidden="true" /> {{ m.syncAll }}</Button>
@@ -89,7 +92,7 @@ function spin(event: MouseEvent) {
 
   <section aria-labelledby="source-list-title">
     <h2 id="source-list-title" class="sr-only">{{ m.managedSources }}</h2>
-    <p v-if="loading" class="muted-state" role="status">{{ m.sourcesLoading }}</p>
+    <LoadingState v-if="loading" kind="tiles" :count="6" :label="m.sourcesLoading" />
     <ul v-else-if="sources.length" class="source-grid">
       <li v-for="source in sources" :key="source.id" class="source-tile">
         <component :is="source.kind === 'track' ? 'div' : 'RouterLink'" :to="source.kind === 'track' ? undefined : `/sources/${source.id}`"

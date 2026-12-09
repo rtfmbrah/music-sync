@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button"
 import type { Asset } from "@/lib/api"
 import { current, play, player } from "@/lib/player"
 
-const props = defineProps<{ asset: Asset; queue?: Asset[]; showFilename?: boolean }>()
+/** `showAlbum` adds the album as a column, for lists that mix albums. */
+const props = defineProps<{ asset: Asset; queue?: Asset[]; showFilename?: boolean; showAlbum?: boolean }>()
 defineEmits<{ edit: [asset: Asset] }>()
 const playing = computed(() => current.value?.id === props.asset.id && player.playing)
 </script>
@@ -25,6 +26,7 @@ const playing = computed(() => current.value?.id === props.asset.id && player.pl
       <span class="record-meta">{{ asset.artist || m.unknownArtist }}<span v-if="asset.overridden" class="record-flag" :title="m.manualEdit">, {{ m.edited.toLowerCase() }}</span></span>
       <span v-if="showFilename" class="record-meta wrap-anywhere">{{ asset.path.split('/').at(-1) }}</span>
     </div>
+    <span v-if="showAlbum" class="record-meta asset-album">{{ asset.album || m.noAlbum }}</span>
     <Button size="icon-sm" variant="ghost" :title="m.editMetadata" :aria-label="m.editTrackMetadata(asset.title)" @click="$emit('edit', asset)">
       <Pencil aria-hidden="true" />
     </Button>

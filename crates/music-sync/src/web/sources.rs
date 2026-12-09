@@ -43,6 +43,14 @@ pub(super) async fn sources(State(web): State<Web>) -> Response {
                     let mut view = source_view(source);
                     view["tracks"] = json!(source.effective.len());
                     view["missing"] = json!(missing);
+                    // A single track shows its own cover, chosen like that of any library track.
+                    if source.kind == Kind::Track && !source.cover_ready {
+                        let id = state
+                            .aliases
+                            .get(&source.provider_id)
+                            .unwrap_or(&source.provider_id);
+                        view["cover_url"] = json!(state.assets.get(id).and_then(track_cover_url));
+                    }
                     view
                 })
                 .collect::<Vec<_>>()

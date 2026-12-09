@@ -4,6 +4,7 @@ import { Check } from "@lucide/vue"
 import { computed, onMounted, ref, watch } from "vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
+import LoadingState from "@/components/LoadingState.vue"
 import { Button } from "@/components/ui/button"
 import CoverArt from "@/components/CoverArt.vue"
 import EmptyState from "@/components/EmptyState.vue"
@@ -83,7 +84,7 @@ async function replacedBy(message: string) {
   <PageNotice v-if="loadError" tone="error">{{ loadError }}
     <template #action><Button variant="outline" size="sm" @click="load">{{ m.retry }}</Button></template>
   </PageNotice>
-  <p v-if="!loaded" class="muted-state" role="status">{{ m.reviewLoading }}</p>
+  <LoadingState v-if="!loaded" :count="4" :label="m.reviewLoading" />
   <EmptyState v-else-if="!groups.length && !error && !loadError" :title="m.noSuggestions" />
 
   <section v-if="toDecide.length" class="activity-section" aria-labelledby="decide-title">

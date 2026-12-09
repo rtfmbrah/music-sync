@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ChevronRight, FolderOpen } from "@lucide/vue"
+import LazyDetails from "@/components/LazyDetails.vue"
 import LibraryItem from "@/components/LibraryItem.vue"
 import type { Asset } from "@/lib/api"
 import type { Folder } from "@/lib/library"
@@ -11,10 +12,10 @@ defineEmits<{ edit: [asset: Asset] }>()
 <template>
   <ul class="folder-items">
     <li v-for="child in folder.folders" :key="child.name">
-      <details class="folder-node">
-        <summary><ChevronRight class="folder-chevron" :size="16" aria-hidden="true" /><FolderOpen class="text-muted-foreground" :size="16" aria-hidden="true" /><span>{{ child.name }}</span></summary>
+      <LazyDetails class="folder-node">
+        <template #summary><ChevronRight class="folder-chevron" :size="16" aria-hidden="true" /><FolderOpen class="text-muted-foreground" :size="16" aria-hidden="true" /><span>{{ child.name }}</span></template>
         <FolderItems :folder="child" @edit="$emit('edit', $event)" />
-      </details>
+      </LazyDetails>
     </li>
     <LibraryItem v-for="asset in folder.assets" :key="asset.id" :asset="asset" :queue="folder.assets" show-filename @edit="$emit('edit', $event)" />
   </ul>

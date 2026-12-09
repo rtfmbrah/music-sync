@@ -7,6 +7,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
+import LoadingState from "@/components/LoadingState.vue"
 import CoverArt from "@/components/CoverArt.vue"
 import TrackRow from "@/components/TrackRow.vue"
 import { Button } from "@/components/ui/button"
@@ -210,7 +211,7 @@ async function confirmRemote() {
     <template #action><Button variant="outline" size="sm" @click="load(sourceId)">{{ m.retry }}</Button></template>
   </PageNotice>
   <PageNotice v-if="stale">{{ m.playlistChanged }}</PageNotice>
-  <p v-if="loading" class="muted-state" role="status">{{ m.playlistLoading }}</p>
+  <LoadingState v-if="loading && !playlist" kind="playlist" :count="8" :label="m.playlistLoading" />
   <template v-if="playlist">
     <PageNotice v-if="playlist.suspect_count != null" :title="m.unusualYoutubeChange">
       {{ m.suspectSnapshot(playlist.suspect_count, playlist.upstream.length) }}
