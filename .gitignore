@@ -1,0 +1,28 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.aws/
+*cookie*.txt
+*cookie*.json
+*.pem
+*.key
+*.p12
+*.pfx
+/secrets/
+
+# Local runtime and build files
+/runtime/
+/state/
+/logs/
+*.log
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+/target/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/playwright-report/
+/frontend/test-results/
+.claude/settings.local.json

@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync the Music Sync library
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=music-sync
+Group=music-sync
+Environment=MUSIC_SYNC_STATE_DIR=/var/lib/music-sync
+EnvironmentFile=-/etc/music-sync/config.env
+StateDirectory=music-sync
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/bin/music-sync sync
+NoNewPrivileges=true
+PrivateTmp=true

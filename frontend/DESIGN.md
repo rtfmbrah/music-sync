@@ -1,0 +1,141 @@
+# Frontend design contract
+
+This document is the design contract for every page in the Vue UI. New pages and changes to existing pages follow it. Tokens live in `frontend/src/style.css` under `:root`. The workflow is described in the project skill [`music-sync-frontend`](../.agents/skills/music-sync-frontend/SKILL.md), and the vendored design references are listed in [`docs/skills.md`](../docs/skills.md).
+
+## Direction
+
+The UI is a local tool for managing a music library. It sits on a graphite ground with one action colour, amber by default. Cover art is the signature detail: the playlist's own cover is the only large image, and tracks and albums show small covers in their rows. Everything else stays quiet: flat surfaces, thin borders, and little colour outside the actions.
+
+## Colour tokens
+
+The values below are the default Dark theme. The Light theme and accent choices are under Themes and accents.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| background | `#1d1e21` | Page ground |
+| rail | `#18191b` | Navigation rail |
+| card | `#25262a` | Panels, rows, and dialogs |
+| foreground | `#ecebe7` | Primary text |
+| muted-foreground | `#a9a8a2` | Descriptions, meta text, and secondary labels |
+| primary | `#e8b54d` | Actions and the active state only |
+| primary-foreground | `#231a06` | Text on primary |
+| success | `#8ccf9c` | Completed state and confirmations |
+| destructive | `#f28b7d` | Errors and destructive actions |
+| border | `#36373c` | Dividers, card edges, and row separators |
+| input | `#5a5b62` | Form control borders |
+
+The primary accent marks actions, the active navigation item, the review count and work in progress (the running-job icon and the busy status dot). It is not used for decoration or headings.
+
+## Themes and accents
+
+Theme is System, Dark, or Light; the default is Dark. Accent is Amber (default), Sky, Teal, or Pink. Both choices are stored per browser in localStorage under `music-sync.appearance` and applied as `data-theme` and `data-accent` on `<html>`, plus the `dark` class for shadcn-vue. Colour transitions are suppressed for two frames during a switch.
+
+Light theme tokens, defined under `:root` in `frontend/src/style.css` for `data-theme="light"`:
+
+| Token | Value |
+| --- | --- |
+| background | `#f2f2f3` |
+| rail | `#e8e8ea` |
+| card | `#ffffff` |
+| foreground | `#1d1e21` |
+| muted-foreground | `#5c5d64` |
+| destructive | `#b3261e` |
+| success | `#1f7a3a` |
+| border | `#d6d6db` |
+| input | `#7f8088` |
+
+Accent values come from the `--swatch-amber`, `--swatch-sky`, `--swatch-teal`, and `--swatch-pink` tokens, with one value per theme:
+
+| Accent | Dark | Light |
+| --- | --- | --- |
+| Amber | `#e8b54d` | `#8a5a00` |
+| Sky | `#7fb6ee` | `#1f5fa8` |
+| Teal | `#5fc6bb` | `#0f6e66` |
+| Pink | `#ee9ad2` | `#a33a7f` |
+
+Light accents carry white text on filled buttons. Every accent reaches at least 4.5:1 as text on its theme's background and card. The Playwright suite checks all eight theme and accent combinations with axe WCAG 2.1 AA.
+
+## Shape and type
+
+The radius token is `.375rem` (6px) for cards, controls, and cover images. Use Manrope only. Do not add a second display typeface.
+
+| Element | Size | Weight |
+| --- | --- | --- |
+| Page title | 1.75rem | 760 |
+| Section title | 1rem | 740 |
+| Body | .9rem | regular |
+| Meta | .78rem | regular |
+
+Use sentence case everywhere, including headings, buttons, labels, and table headers.
+
+## Row heights
+
+Rows have fixed heights so that lists scan evenly. Track rows use `--row-track: 2.5rem`. Record rows use `--row-record: 3.5rem`. Original and shared playlist columns both use `TrackRow`, so their rows align. A Playwright test asserts that original and shared playlist rows have one height.
+
+## Shared components
+
+Components live in `frontend/src/components/`. Use an existing component before writing a new one.
+
+- `PageHeader`: the title and an `actions` slot for page-level buttons. Every page starts with it. The `description` prop stays optional, and new pages do not use it.
+- `TrackRow`: a fixed-height numbered track row with an `actions` slot and an optional `cover` prop. Use it for every track list, including both playlist columns.
+- `CoverArt`: a cover image with a glyph fallback when no image exists. Its `kind` (`playlist`, `track`, or `album`) picks the glyph: ListMusic, Music2, or Disc3. Sizes are `track` (28px), `row` (40px), `header` (72px), and `fill`, which fills its container and is used by Sources tiles.
+- `PlayerBar`: the one small player for the Library. Clicking a track's or album row's cover plays it; the queue is the album or folder the track was started from. The bar shows cover, title, artist, previous, play or pause, and next, plus a seek bar and a lyrics button (MicVocal icon). It sits above the bottom navigation on phones and supports the Media Session (lock screen) controls. The current track's row is highlighted. A volume slider and a mute button (Volume2, Volume1, and VolumeX icons) set the volume, and the volume shows as a percentage beside the slider. On desktop, the mouse wheel over the bar changes the volume by 5% per step, or by 1% with Shift. Volume and mute persist in localStorage under `music-sync.volume`. On phones the slider is hidden, because phones set volume with their own buttons. On phones the page actions (Add source, Sync all) sit above the bar. The content lines up with the centred page column in three zones: track (cover, title, and artist, each on one line with an ellipsis), controls with the position bar under them, and volume, percentage, lyrics, and close. Between 921 and 1180 px the volume number is hidden and the slider is shorter. [Media Session API](https://developer.mozilla.org/en-US/docs/Web/API/Media_Session_API)
+- `LyricsSheet`: a side sheet on the right on desktop and a full-screen sheet on phones. It opens from the PlayerBar lyrics button and from "Edit lyrics" or "Write lyrics" in the tag editor. Read mode follows playback for synced LRC lyrics: the current line is highlighted and scrolled into view, the follow pauses for 4 s after the user scrolls, and a click on a line plays the track from that time. Lines without a time stay in place, and plain lyrics show as text. Edit mode is a full-height text editor. "Set time" (or Alt+Enter) writes the playing time as [mm:ss.xx] before the line under the caret and moves to the next line; it works only while this track is playing. "Save lyrics" stores an owner edit. Leaving with unsaved changes asks "Discard your changes?". The tag editor shows only a summary ("N lines, synced" or "No lyrics yet."), and its lyrics button is disabled until unsaved tag changes are saved. The panel has no status label and no time-stamp hint under the editor. "Open file" (FileUp icon) loads a .lrc or text file of at most 64 KiB into the editor. It sits in the edit toolbar and in the empty state. Only text is accepted; BOM and CRLF are normalised. On desktop the sheet slides in from the right, and on phones it rises from the bottom. Reduced motion turns this off.
+- `ui/dropdown-menu`: hand-written dropdown components (DropdownMenu, Trigger, Content, Item with a destructive variant) built on reka-ui and following the shadcn-vue API. [reka-ui dropdown menu](https://reka-ui.com/docs/components/dropdown-menu) · [shadcn-vue dropdown menu](https://www.shadcn-vue.com/docs/components/dropdown-menu)
+- `EmptyState`: a title, an optional description, and an optional action. Use it instead of an ad hoc message.
+- `JobDetails`: a job with its state icon. The progress bar appears only while the job is running. An `aside` slot holds one action, such as "View activity" on Sources, which sits on the title line beside the time, sharing its baseline.
+- `JobSteps`: the timeline shown when an Activity job is opened, as a disclosure with the rotating ChevronRight, the pattern used by Library albums. It lists "Started", then each step (the source name, "Albums and genres", "Covers", or "Lyrics") with its summary, start time, and duration, then the end state with the total duration. A step left running in a job that is no longer active shows "Stopped before it finished.".
+- `FolderPicker`: an editable path with a Browse dialog for folders on the service host. It is used for the Import folder and the library folder on Settings. The folder list always starts with a "Parent folder" row, except at `/`. An empty folder shows "No subfolders." below that row. A failed listing shows the error above the list and keeps the previous list, so the user can navigate away.
+- `CookieImport`: pastes or reads a Netscape cookie export, checks the header and size in the browser, and offers "Save cookies" or "Replace cookies" depending on the current state. When YouTube rejects the stored cookies (`status.settings.cookies_rejected_at`), Sources shows a `.cookie-warning` line that links to `/settings#cookies`, and Settings marks the cookies entry as a problem (`dd[data-problem]`, TriangleAlert icon, destructive colour).
+- `AppearanceSettings`: the Theme and accent controls on Settings.
+
+## Layout
+
+The page column (`.workspace`, at most 80rem) is centred in the space beside the navigation rail.
+
+## Phone use (thumb zone)
+
+On narrow screens the page's actions (`.page-header > .page-actions`) sit in a fixed bar just above the bottom navigation, which is `--nav-height: 3.75rem`. When the PlayerBar is shown on phones, the actions sit above it. The bar keeps the actions within thumb reach. Touch targets are at least 44 px on coarse pointers, with at least 8 px between them. Each bar holds one filled primary action. Destructive actions such as Remove live in an overflow menu, never as a bare button in the bar.
+
+Phones held sideways (`max-height: 520px`) return the page actions to the page header instead of a fixed bar. At 440 px or narrower, secondary page actions marked `.narrow-icon` shrink to their icon and keep their name for screen readers. "Reset local changes" on the playlist page is one example.
+
+## Sources page
+
+Sources are cover tiles in a grid, two columns on phones. Each tile shows the playlist cover, the title, the track count, and the missing count. Each tile has a sync button and a "More" menu with Edit and Remove. A sync strip above the grid shows the overall state and the "Sync all" action.
+
+## Review page
+
+The page summary is one sentence under the title, such as "N to decide, N without a match, N replaced." The page has three sections.
+
+"To decide" holds one card per track with pending suggestions. The card header shows a track glyph cover, the title, "artist, length", "In `<playlists>`", and the amber "Original on YouTube" link. Suggestion rows stay on one line at every width. Their title and meta are cut with an ellipsis, and each has a "Listen" text link and "Use this". "Use this" is filled when the audio matched and outlined otherwise. A suggestion whose fingerprint matched the original shows "Same audio as the original" in the success colour. The card foot has "Choose a replacement" and "None of these", which dismisses all pending suggestions.
+
+"No match yet" and "Replaced" are disclosures in a record list, like Activity jobs, with a rotating chevron and a 40 px cover. The cover is the replacement's library cover, or the track glyph when there is none. The summary shows the title and "artist, length", or "Replaced by `<title>`", with the playlists on the right. Opened, an entry has no divider lines and is indented under its cover. It shows "Original: artist, length", or "No match found yet.", with "Original on YouTube". Then it lists every suggestion. The replacement comes first and is marked "Replacement" with "Undo". Other suggestions have "Use this". Below them are "Search again", which appears only without a replacement and with a known title, and "Choose a replacement".
+
+"Choose a replacement" opens a form with three modes in a toggle group, the same group as the cookie import: "YouTube" (a link or video ID, downloaded by the next sync), "Library" (a search of library tracks by title and artist words, showing up to 6 matches with artist and length), and "File" (an audio file from the computer, uploaded with progress). Library and file replacements apply at once and confirm with "Using X.". Escape also closes the form, and focus returns to the button that opened it. A deleted video shows "Listed after `<title>`" and no hint text. Its empty original row is hidden, and it has no search. The page shows no thumbnails. Only the YouTube mode contacts YouTube.
+
+## Icons
+
+`RefreshCw` (two arrows turning into each other) always means sync. `RotateCw` means reload or refresh data. Never use Play or Download icons for sync. When a sync button is pressed, its RefreshCw icon (class `sync-icon`) turns twice in 0.9 s with cubic-bezier(.65, 0, .35, 1), a slow start, a fast middle, and a slow stop. Reduced motion turns this off. [Lucide icons](https://lucide.dev/icons/)
+
+## Rules
+
+- No icon in a coloured square chip.
+- No middle-dot meta strings. Separate meta with commas or put each value on its own line.
+- No KPI or stat strips. Summarise counts in one sentence under the page title.
+- No second display typeface.
+- No gradients and no decorative glows.
+- No all-caps labels.
+- No progress bars on finished jobs.
+- A disabled button must show the reason. Use the `.busy-hint` class next to it, inside `.button-with-hint`. In Settings the hint appears only when the library path was changed.
+- Form controls use the shadcn `Field` and `Input` components, or the `.select` class for selects. Do not use unstyled native controls.
+- Copy has no explanatory sentences. Use at most one short sentence where one is needed.
+- Dialogs `MetadataDialog` and `SourceDialog` have no description line.
+
+## Checks
+
+These checks apply to any change under `frontend/`. Do not report a check as passed unless it was run.
+
+1. Build: `npm --prefix frontend run build`.
+2. Browser tests: `CHROMIUM_BIN=$(command -v chromium) npm --prefix frontend test`.
+3. Screenshots: review each changed page at 1440 px and 390 px wide.
+4. Anti-pattern review: walk [`.agents/skills/avoid-ai-design/references/ai-tells-catalog.md`](../.agents/skills/avoid-ai-design/references/ai-tells-catalog.md) by hand against each changed page. The upstream scanner script is not vendored.

@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./youtube-cookies.txt)",
+      "Read(**/*cookie*.txt)",
+      "Read(**/*cookie*.json)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(./runtime/**/*.sqlite*)",
+      "Read(./secrets/**)",
+      "Edit(./youtube-cookies.txt)",
+      "Edit(**/*cookie*.txt)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-secrets.sh\""
+          }
+        ]
+      }
+    ]
+  },
+  "attribution": false
+}

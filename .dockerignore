@@ -1,0 +1,13 @@
+# Only the sources the image is built from; credentials, state and builds stay out.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!frontend/
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+**/*cookie*.txt
+**/*cookie*.json
+**/.env*

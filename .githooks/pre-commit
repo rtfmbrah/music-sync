@@ -1,0 +1,29 @@
+#!/bin/sh
+
+git diff --cached --quiet --diff-filter=ACMRT -- \
+    ':(glob,icase)**/.env' \
+    ':(glob,icase)**/.env.*' \
+    ':(glob,icase,exclude)**/.env.example' \
+    ':(glob,icase)**/.aws/**' \
+    ':(glob,icase)**/*cookie*.txt' \
+    ':(glob,icase)**/*cookie*.json' \
+    ':(glob,icase)**/*.pem' \
+    ':(glob,icase)**/*.key' \
+    ':(glob,icase)**/*.p12' \
+    ':(glob,icase)**/*.pfx' \
+    ':(glob,icase,top)secrets/**' \
+    ':(glob,icase,top)runtime/**' \
+    ':(glob,icase,top)state/**' \
+    ':(glob,icase,top)logs/**' \
+    ':(glob,icase)**/*.log' \
+    ':(glob,icase)**/*.sqlite*' \
+    ':(glob,icase)**/*.db' \
+    ':(glob,icase)**/*.db-wal' \
+    ':(glob,icase)**/*.db-shm' 2>/dev/null
+
+case $? in
+    0) exit 0 ;;
+    1) printf '%s\n' 'Commit blocked: the index holds a file with a protected path or type.' >&2 ;;
+    *) printf '%s\n' 'Commit blocked: the index could not be checked.' >&2 ;;
+esac
+exit 1

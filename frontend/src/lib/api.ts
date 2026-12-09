@@ -1,0 +1,249 @@
+import { m } from "./i18n"
+export interface Source {
+  id: number
+  /** Local playlists come from imported M3U files and have no YouTube URL to edit. */
+  kind: "playlist" | "track" | "local"
+  url: string
+  name?: string | null
+  cover_url?: string | null
+  /** Entries of the shared playlist, and how many of them are not in the library yet. */
+  tracks?: number
+  missing?: number
+}
+
+export type SourceInput = Pick<Source, "kind" | "url" | "name">
+
+export const metadataFields = ["title", "artist", "album", "genre", "lyrics"] as const
+export type MetadataField = (typeof metadataFields)[number]
+export type Metadata = Partial<Record<MetadataField, string | null>>
+
+export type Asset = Metadata & {
+  id: string
+  track_id?: string
+  title: string
+  path: string
+  duration_secs?: number | null
+  overridden?: boolean
+  /** The embedded cover's preview; absent until a sync found one. */
+  cover_url?: string | null
+}
+
+export interface Status {
+  tracks: number
+  albums: number
+  assets: Asset[]
+  settings: {
+    cookies_configured: boolean
+    cookies_rejected_at?: string | null
+    navidrome_configured: boolean
+    sync_interval_seconds?: number | null
+    log_file?: string | null
+  }
+}
+
+export interface Schedule {
+  enabled: boolean
+  interval_seconds: number
+  next_run_at: string | null
+}
+
+export interface PlaylistEntry {
+  id: string
+  track_id: string
+  title?: string | null
+  cover_url?: string | null
+}
+
+export interface Playlist {
+  upstream: PlaylistEntry[]
+  effective: PlaylistEntry[]
+  revision: string
+  cover_url?: string | null
+  has_overlay: boolean
+  suspect_count?: number | null
+  remote_conflict?: boolean
+}
+
+export type PlaylistEditEntry = { id?: string; track_id: string }
+
+export interface Job {
+  id: number
+  kind?: "sync" | "import" | "library"
+  source_id?: number | null
+  status: string
+  phase?: string | null
+  message?: string | null
+  current?: number | null
+  total?: number | null
+  started_at?: string | number | null
+  completed_at?: string | number | null
+  steps?: JobStep[]
+}
+
+/** One step of a job: a source it synced, or a library step after the sources. */
+export interface JobStep {
+  kind: "source" | "releases" | "artwork" | "lyrics" | string
+  source_id?: number | null
+  outcome: "running" | "done" | "problem" | "waiting" | string
+  summary: string
+  started_at: string
+  finished_at?: string | null
+}
+
+export interface PlaylistImport {
+  name: string
+  entries: number
+  matched: number
+  missing: number
+  action: string
+}
+
+export interface ImportReport {
+  folder: string
+  dry_run: boolean
+  audio_files: number
+  recordings: number
+  imported: number
+  already_in_library: number
+  duplicates: number
+  /** Files with an unknown video ID whose audio the library already holds. */
+  same_audio?: number
+  without_id: number
+  metadata_refresh: number
+  playlists: PlaylistImport[]
+  problems: { path: string; reason: string }[]
+}
+
+export interface FolderListing {
+  path: string
+  parent: string | null
+  folders: { name: string; path: string; hidden: boolean }[]
+  truncated: boolean
+}
+
+export interface Candidate {
+  id: number
+  source_track_id: string
+  track_id: string
+  title: string
+  artist?: string | null
+  reason?: string | null
+  status: string
+  duration_secs?: number | null
+  original_duration_secs?: number | null
+}
+
+/** A track YouTube no longer offers, with the replacements syncs found for it. */
+export interface ReviewGroup {
+  track_id: string
+  title?: string | null
+  artist?: string | null
+  duration_secs?: number | null
+  sources: number[]
+  /** Newest first. */
+  candidates: Candidate[]
+  /** Dismissed suggestions left out because their title cannot be the track's. */
+  hidden?: number
+  /** The title listed just before the track, to place a deleted video. */
+  after?: string | null
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, method: string = "GET", body?: unknown): Promise<T> {
+  let response: Response
+
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? { Accept: "application/json" } : {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(12_000),
+    })
+  } catch {
+    throw new Error(m.responseUnavailable)
+  }
+
+  if (response.status === 204)
+    return undefined as T
+
+  const isJson = response.headers.get("content-type")?.includes("application/json")
+  const data = isJson ? await response.json() : undefined
+
+  if (!response.ok) {
+    const message = data?.message
+    throw new ApiError(typeof message === "string" && message.length > 0
+      ? message : m.requestFailed(response.status), response.status)
+  }
+
+  if (!isJson)
+    throw new Error(m.unexpectedResponse)
+
+  return data as T
+}
+
+/** Sends an audio file for a missing track; `progress` gets the share sent, from 0 to 1. */
+function uploadReplacement(trackId: string, file: File, progress: (share: number) => void): Promise<Candidate> {
+  return new Promise((resolve, reject) => {
+    const upload = new XMLHttpRequest()
+    upload.open("POST", `/api/review/${encodeURIComponent(trackId)}/upload?name=${encodeURIComponent(file.name)}`)
+    upload.setRequestHeader("Accept", "application/json")
+    upload.setRequestHeader("Content-Type", file.type || "application/octet-stream")
+    upload.responseType = "json"
+    upload.upload.onprogress = event => { if (event.lengthComputable) progress(event.loaded / event.total) }
+    upload.onerror = () => reject(new Error(m.responseUnavailable))
+    upload.onload = () => {
+      const data = upload.response as { message?: unknown } | null
+      if (upload.status >= 200 && upload.status < 300 && data) resolve(data as unknown as Candidate)
+      else reject(new ApiError(typeof data?.message === "string" && data.message.length > 0
+        ? data.message : m.requestFailed(upload.status), upload.status))
+    }
+    upload.send(file)
+  })
+}
+
+export const api = {
+  status: () => request<Status>("/status"),
+  sources: () => request<Source[]>("/sources"),
+  saveSource: (source: SourceInput, id?: number) => id === undefined
+    ? request<Source>("/sources", "POST", source)
+    : request<Source | void>(`/sources/${id}`, "PUT", source),
+  removeSource: (id: number) => request<void>(`/sources/${id}`, "DELETE"),
+  playlist: (id: number) => request<Playlist>(`/sources/${id}/playlist`),
+  savePlaylist: (id: number, revision: string, entries: PlaylistEditEntry[]) =>
+    request<Playlist | void>(`/sources/${id}/playlist`, "PUT", { revision, entries }),
+  resetPlaylist: (id: number, revision: string) =>
+    request<Playlist | void>(`/sources/${id}/playlist?revision=${encodeURIComponent(revision)}`, "DELETE"),
+  acceptSnapshot: (id: number, revision: string) => request<void>(`/sources/${id}/accept-snapshot?revision=${encodeURIComponent(revision)}`, "POST"),
+  acceptRemote: (id: number) => request<void>(`/sources/${id}/accept-remote`, "POST"),
+  jobs: () => request<Job[]>("/jobs"),
+  clearJobs: () => request<void>("/jobs", "DELETE"),
+  schedule: () => request<Schedule>("/settings/schedule"),
+  saveSchedule: (enabled: boolean, interval_seconds: number) => request<Schedule>("/settings/schedule", "PUT", { enabled, interval_seconds }),
+  libraryDir: () => request<{ path: string }>("/settings/library"),
+  moveLibrary: (path: string) => request<Pick<Job, "id">>("/settings/library", "PUT", { path }),
+  folders: (path: string) => request<FolderListing>(`/folders?path=${encodeURIComponent(path)}`),
+  saveCookies: (content: string) => request<void>("/settings/cookies", "PUT", { content }),
+  importReport: () => request<ImportReport | null>("/import"),
+  startImport: (folder: string, dry_run: boolean) => request<Pick<Job, "id">>("/import", "POST", { folder, dry_run }),
+  sync: (source_id?: number) => request<Pick<Job, "id">>("/sync", "POST", { source_id }),
+  candidates: () => request<Candidate[]>("/candidates"),
+  review: () => request<ReviewGroup[]>("/review"),
+  searchReplacements: (trackId: string) =>
+    request<{ found: number }>(`/review/${encodeURIComponent(trackId)}/search`, "POST"),
+  replaceTrack: (trackId: string, video: string) =>
+    request<Candidate>(`/review/${encodeURIComponent(trackId)}/replacement`, "POST", { video }),
+  replaceFromLibrary: (trackId: string, track: string) =>
+    request<Candidate>(`/review/${encodeURIComponent(trackId)}/library`, "POST", { track }),
+  uploadReplacement,
+  decideCandidate: (id: number, action: "approve" | "dismiss") => request<void>(`/candidates/${id}`, "POST", { action }),
+  saveMetadata: (id: string, metadata: Metadata) => request<void>(`/library/${encodeURIComponent(id)}/metadata`, "PUT", metadata),
+}

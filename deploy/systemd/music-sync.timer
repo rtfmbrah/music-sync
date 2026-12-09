@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule Music Sync library reconciliation
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+Persistent=true
+RandomizedDelaySec=3m
+
+[Install]
+WantedBy=timers.target
