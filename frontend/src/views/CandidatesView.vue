@@ -3,6 +3,7 @@ import { m } from "@/lib/i18n"
 import { Check } from "@lucide/vue"
 import { computed, onMounted, ref, watch } from "vue"
 import PageHeader from "@/components/PageHeader.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import { Button } from "@/components/ui/button"
 import CoverArt from "@/components/CoverArt.vue"
 import EmptyState from "@/components/EmptyState.vue"
@@ -12,20 +13,20 @@ import { api, type Candidate, type ReviewGroup } from "@/lib/api"
 import { approvedOf, knownTitle, optionMeta, originalMeta, pending, playlistsOf, sameAudio, titleOf, youtube } from "@/lib/review"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
-const { candidates, sources, status, error, report, refresh } = useWorkspace()
+const { candidates, sources, status, error, report, fail, refresh } = useWorkspace()
 const groups = ref<ReviewGroup[]>([])
 const loaded = ref(false)
 const busy = ref(false)
 /** The track whose search is running, so only its button says so. */
 const searching = ref<string | null>(null)
-const localError = ref("")
+const loadError = ref("")
 
 async function load() {
   try {
     groups.value = await api.review()
-    localError.value = ""
+    loadError.value = ""
   } catch (problem) {
-    localError.value = messageOf(problem)
+    loadError.value = messageOf(problem)
   } finally {
     loaded.value = true
   }
@@ -48,14 +49,13 @@ const coverOf = (group: ReviewGroup) => {
 
 async function act(work: () => Promise<unknown>, done: string | (() => string)) {
   busy.value = true
-  localError.value = ""
   try {
     await work()
     report(typeof done === "string" ? done : done())
     await refresh()
     await load()
   } catch (problem) {
-    localError.value = messageOf(problem)
+    fail(problem)
   } finally {
     busy.value = false
   }
@@ -80,9 +80,11 @@ async function replacedBy(message: string) {
 
 <template>
   <PageHeader :title="m.review"><p v-if="summary" class="source-summary">{{ summary }}</p></PageHeader>
-  <p v-if="localError" class="inline-error" role="alert">{{ localError }}</p>
+  <PageNotice v-if="loadError" tone="error">{{ loadError }}
+    <template #action><Button variant="outline" size="sm" @click="load">{{ m.retry }}</Button></template>
+  </PageNotice>
   <p v-if="!loaded" class="muted-state" role="status">{{ m.reviewLoading }}</p>
-  <EmptyState v-else-if="!groups.length && !error && !localError" :title="m.noSuggestions" />
+  <EmptyState v-else-if="!groups.length && !error && !loadError" :title="m.noSuggestions" />
 
   <section v-if="toDecide.length" class="activity-section" aria-labelledby="decide-title">
     <h2 id="decide-title" class="section-title">{{ m.toDecide }}</h2>

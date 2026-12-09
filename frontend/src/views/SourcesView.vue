@@ -8,17 +8,17 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import JobDetails from "@/components/JobDetails.vue"
 import PageHeader from "@/components/PageHeader.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import CoverArt from "@/components/CoverArt.vue"
 import SourceDialog from "@/components/SourceDialog.vue"
 import { api, type Source } from "@/lib/api"
 import { jobTitle, sourceName } from "@/lib/format"
-import { messageOf, useWorkspace } from "@/lib/workspace"
+import { useWorkspace } from "@/lib/workspace"
 
-const { sources, jobs, status, loading, error, activeJob, report, refresh, startSync } = useWorkspace()
+const { sources, jobs, status, loading, error, activeJob, report, fail, refresh, startSync } = useWorkspace()
 const editorOpen = ref(false)
 const removeOpen = ref(false)
 const syncBusy = ref(false)
-const localError = ref("")
 const editing = ref<Source>()
 const removing = ref<Source>()
 const latestJob = computed(() => jobs.value[0])
@@ -43,11 +43,10 @@ async function removeSource() {
 
 async function sync(id?: number) {
   syncBusy.value = true
-  localError.value = ""
   try {
     await startSync(id)
   } catch (problem) {
-    localError.value = messageOf(problem)
+    fail(problem)
   } finally {
     syncBusy.value = false
   }
@@ -67,15 +66,15 @@ function spin(event: MouseEvent) {
 <template>
   <PageHeader :title="m.sources">
     <p v-if="!loading && !error && status" class="source-summary">{{ m.sourceSummary(sources.length, status.tracks, status.albums) }}</p>
-    <p v-if="status?.settings.cookies_rejected_at" class="cookie-warning" role="status">
-      {{ m.cookiesRejectedNotice }}<RouterLink to="/settings#cookies" class="text-link">{{ m.replaceCookiesLink }}</RouterLink></p>
     <template #actions>
       <Button variant="outline" @click="edit()"><Plus aria-hidden="true" /> {{ m.addSource }}</Button>
       <Button :disabled="!sources.length || syncBusy || !!activeJob" @click="spin($event); sync()"><RefreshCw class="sync-icon" aria-hidden="true" /> {{ m.syncAll }}</Button>
     </template>
   </PageHeader>
 
-  <p v-if="localError" class="inline-error" role="alert">{{ localError }}</p>
+  <PageNotice v-if="status?.settings.cookies_rejected_at">{{ m.cookiesRejectedNotice }}
+    <template #action><Button as-child variant="outline" size="sm"><RouterLink to="/settings#cookies">{{ m.replaceCookiesLink }}</RouterLink></Button></template>
+  </PageNotice>
 
   <section v-if="sources.length" class="sync-strip" aria-labelledby="last-job-title">
     <h2 id="last-job-title" class="sr-only">{{ m.latestJob }}</h2>

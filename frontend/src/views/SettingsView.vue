@@ -10,13 +10,14 @@ import { formatDate, isActive } from "@/lib/format"
 import { messageOf } from "@/lib/workspace"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PageHeader from "@/components/PageHeader.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import SyncLog from "@/components/SyncLog.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useWorkspace } from "@/lib/workspace"
 
-const { status, loading, jobs, activeJob, refresh, refreshJobs, report } = useWorkspace()
+const { status, loading, jobs, activeJob, refresh, refreshJobs, report, fail } = useWorkspace()
 const libraryPath = ref("")
 const libraryLoadError = ref("")
 // One field shows the current folder and takes the new one; Move is offered once they differ.
@@ -94,7 +95,7 @@ async function saveSchedule() {
   scheduleSaving.value = true
   scheduleError.value = ""
   try { applySchedule(await api.saveSchedule(enabled.value, seconds)); report(m.scheduleSaved) }
-  catch (error) { scheduleError.value = messageOf(error) }
+  catch (error) { fail(error) }
   finally { scheduleSaving.value = false }
 }
 onMounted(() => { void loadSchedule(); void loadLibrary(); schedulePoll = setInterval(loadSchedule, 30_000) })
@@ -115,13 +116,13 @@ async function copy(value: string, success: string, unavailable: string) {
     await navigator.clipboard.writeText(value)
     report(success)
   } catch {
-    report(unavailable)
+    fail(unavailable)
   }
 }
 </script>
 
 <template>
-  <PageHeader :title="m.settings">
+  <PageHeader :title="m.settings" class="settings-header">
     <template #actions><Button variant="outline" :disabled="checking" @click="check"><RotateCw aria-hidden="true" /> {{ checking ? m.checking : m.refreshStatus }}</Button></template>
   </PageHeader>
   <p v-if="loading" class="muted-state" role="status">{{ m.settingsLoading }}</p>
@@ -143,8 +144,9 @@ async function copy(value: string, success: string, unavailable: string) {
   <section class="settings-section" aria-labelledby="library-title">
     <h2 id="library-title" class="section-title">{{ m.libraryFolder }}</h2>
     <p class="page-description">{{ m.libraryFolderDescription }}</p>
-    <p v-if="libraryLoadError" class="inline-error" role="alert">{{ libraryLoadError }}
-      <Button variant="outline" size="sm" @click="loadLibrary">{{ m.retry }}</Button></p>
+    <PageNotice v-if="libraryLoadError" tone="error">{{ libraryLoadError }}
+      <template #action><Button variant="outline" size="sm" @click="loadLibrary">{{ m.retry }}</Button></template>
+    </PageNotice>
     <p v-else-if="!libraryPath" class="muted-state" role="status">{{ m.libraryPathLoading }}</p>
     <form v-else class="form-stack" novalidate @submit.prevent="askMove">
       <FieldGroup>
@@ -175,10 +177,11 @@ async function copy(value: string, success: string, unavailable: string) {
     <form v-if="scheduleData" class="form-stack" @submit.prevent="saveSchedule">
       <label class="checkbox-label"><input v-model="enabled" type="checkbox" name="schedule-enabled" @change="scheduleEdited = true" /> {{ m.enableAutomaticSync }}</label>
       <div class="form-inline">
-        <Field>
+        <Field :data-invalid="scheduleError ? true : undefined">
           <FieldLabel for="schedule-amount">{{ m.syncEvery }}</FieldLabel>
           <Input id="schedule-amount" v-model="amount" class="number-input" type="number" min="1" step="any" name="schedule-amount"
-            autocomplete="off" @input="intervalEdited = true; scheduleEdited = true" />
+            autocomplete="off" :aria-invalid="!!scheduleError" :aria-describedby="scheduleError ? 'schedule-error' : undefined"
+            @input="intervalEdited = true; scheduleEdited = true" />
         </Field>
         <Field>
           <FieldLabel for="schedule-unit">{{ m.scheduleUnit }}</FieldLabel>
@@ -187,12 +190,13 @@ async function copy(value: string, success: string, unavailable: string) {
           </select>
         </Field>
       </div>
+      <FieldError v-if="scheduleError" id="schedule-error">{{ scheduleError }}</FieldError>
       <p class="text-muted-foreground" role="status">{{ !scheduleData.enabled ? m.scheduleDisabled : scheduleData.next_run_at ? m.nextRun(formatDate(scheduleData.next_run_at)) : m.scheduleWaiting }}</p>
       <Button type="submit" :disabled="scheduleSaving">{{ scheduleSaving ? m.saving : m.save }}</Button>
     </form>
-    <p v-if="scheduleError" class="inline-error" role="alert">{{ scheduleError }}</p>
-    <p v-if="scheduleLoadError" class="inline-error" role="alert">{{ scheduleLoadError }}</p>
-    <Button v-if="!scheduleData" variant="outline" @click="loadSchedule">{{ m.retry }}</Button>
+    <PageNotice v-if="scheduleLoadError && !scheduleData" tone="error">{{ scheduleLoadError }}
+      <template #action><Button variant="outline" size="sm" @click="loadSchedule">{{ m.retry }}</Button></template>
+    </PageNotice>
   </section>
   <section class="settings-section" aria-labelledby="appearance-title">
     <h2 id="appearance-title" class="section-title">{{ m.appearance }}</h2>

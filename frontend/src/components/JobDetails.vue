@@ -29,7 +29,7 @@ const time = computed(() => props.job.completed_at ?? props.job.started_at)
         <Clock3 v-else-if="state === 'waiting'" :size="16" />
         <Check v-else :size="16" />
       </span>
-      <p class="min-w-0 wrap-anywhere"><strong class="font-bold">{{ title }}</strong>
+      <p class="min-w-0 wrap-anywhere"><strong class="font-semibold">{{ title }}</strong>
         <span class="job-status" :class="state === 'problem' ? 'text-destructive' : 'text-muted-foreground'">{{ statusText }}</span></p>
       <span v-if="time || $slots.aside" class="job-aside">
         <span v-if="time" class="job-time">{{ formatDate(time) }}</span>

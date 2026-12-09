@@ -85,7 +85,7 @@ const submit = handleSubmit(async (form) => {
             <Input id="source-name" v-model="name" v-bind="nameAttributes" name="name" autocomplete="off" />
           </Field>
         </FieldGroup>
-        <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
+        <FieldError v-if="error">{{ error }}</FieldError>
         <DialogFooter>
           <Button type="button" variant="outline" :disabled="isSubmitting" @click="setOpen(false)">{{ m.cancel }}</Button>
           <Button type="submit" :disabled="isSubmitting">{{ isSubmitting ? m.saving : source ? m.save : m.addSource }}</Button>

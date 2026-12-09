@@ -6,6 +6,7 @@ import { BookOpenText, FileUp, Pause, PencilLine, Play, Timer, X } from "@lucide
 import CoverArt from "@/components/CoverArt.vue"
 import DialogOverlay from "@/components/ui/dialog/DialogOverlay.vue"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
 import { clockTime, closeLyrics, lineAt, lyricsPanel, parseLyrics, stampLine } from "@/lib/lyrics"
@@ -192,7 +193,7 @@ async function save() {
             </li>
           </ol>
           <div v-else class="lyrics-empty">
-            <p class="font-bold">{{ m.noLyrics }}</p>
+            <p class="font-semibold">{{ m.noLyrics }}</p>
             <div class="lyrics-empty-actions">
               <Button variant="outline" @click="startEdit"><PencilLine aria-hidden="true" /> {{ m.writeLyrics }}</Button>
               <Button variant="ghost" @click="fileInput?.click()"><FileUp aria-hidden="true" /> {{ m.openLyricsFile }}</Button>
@@ -207,7 +208,7 @@ async function save() {
         </div>
 
         <footer v-if="error || confirmDiscard || mode === 'edit'" class="lyrics-foot">
-          <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
+          <FieldError v-if="error">{{ error }}</FieldError>
           <div v-if="confirmDiscard" class="lyrics-discard" role="alert">
             <span>{{ m.discardLyrics }}</span>
             <Button variant="ghost" @click="confirmDiscard = null">{{ m.keepEditing }}</Button>

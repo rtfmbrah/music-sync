@@ -4,6 +4,7 @@ import { ref, watch } from "vue"
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { messageOf } from "@/lib/workspace"
 
 const open = defineModel<boolean>("open", { required: true })
@@ -56,7 +57,7 @@ async function submit() {
         <AlertDialogTitle>{{ title }}</AlertDialogTitle>
         <AlertDialogDescription>{{ description }}</AlertDialogDescription>
       </AlertDialogHeader>
-      <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
+      <FieldError v-if="error">{{ error }}</FieldError>
       <AlertDialogFooter>
         <AlertDialogCancel :disabled="busy">{{ m.cancel }}</AlertDialogCancel>
         <Button type="button" variant="destructive" :disabled="busy" @click="submit">{{ busy ? m.working : confirmText }}</Button>

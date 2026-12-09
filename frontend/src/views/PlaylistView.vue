@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, RotateCw, RotateCcw, TriangleAlert, X } from "@lucide/vue"
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, RotateCw, RotateCcw, X } from "@lucide/vue"
 import { useForm } from "vee-validate"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PageHeader from "@/components/PageHeader.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import CoverArt from "@/components/CoverArt.vue"
 import TrackRow from "@/components/TrackRow.vue"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -17,7 +17,7 @@ import { sourceName, videoId } from "@/lib/format"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
 const route = useRoute()
-const { sources, jobs, status, report } = useWorkspace()
+const { sources, jobs, status, report, fail } = useWorkspace()
 const playlist = ref<Playlist>()
 type DraftEntry = PlaylistEntry & { existing: boolean }
 const draft = ref<DraftEntry[]>([])
@@ -145,7 +145,6 @@ async function save() {
   if (revision === undefined || stale.value || saving.value)
     return
   saving.value = true
-  pageError.value = ""
   const id = sourceId.value
   try {
     const entries = draft.value.map(({ existing, id, track_id }) => existing ? { id, track_id } : { track_id })
@@ -155,12 +154,10 @@ async function save() {
     result ? showPlaylist(result) : await load(id)
     report(m.playlistChangesSaved)
   } catch (problem) {
-    if (problem instanceof ApiError && problem.status === 409) {
+    if (problem instanceof ApiError && problem.status === 409)
       stale.value = true
-      pageError.value = m.playlistChanged
-    } else {
-      pageError.value = messageOf(problem)
-    }
+    else
+      fail(problem)
   } finally {
     saving.value = false
   }
@@ -209,31 +206,24 @@ async function confirmRemote() {
       <Button :disabled="saving || stale || !dirty" @click="save">{{ saving ? m.saving : m.save }}</Button>
     </template>
   </PageHeader>
-  <p v-if="pageError" class="inline-error" role="alert">{{ pageError }}
-    <Button v-if="!playlist" variant="outline" size="sm" @click="load(sourceId)">{{ m.retry }}</Button>
-  </p>
+  <PageNotice v-if="pageError" tone="error">{{ pageError }}
+    <template #action><Button variant="outline" size="sm" @click="load(sourceId)">{{ m.retry }}</Button></template>
+  </PageNotice>
+  <PageNotice v-if="stale">{{ m.playlistChanged }}</PageNotice>
   <p v-if="loading" class="muted-state" role="status">{{ m.playlistLoading }}</p>
   <template v-if="playlist">
-    <Alert v-if="playlist.suspect_count != null" class="mb-4" role="status">
-      <TriangleAlert aria-hidden="true" />
-      <AlertTitle>{{ m.unusualYoutubeChange }}</AlertTitle>
-      <AlertDescription>
-        <p>{{ m.suspectSnapshot(playlist.suspect_count, playlist.upstream.length) }}</p>
-        <Button size="sm" variant="outline" :disabled="dirty || saving" @click="snapshotOpen = true">{{ m.confirmYoutube }}</Button>
-      </AlertDescription>
-    </Alert>
-    <Alert v-if="playlist.remote_conflict" class="mb-4" role="status">
-      <TriangleAlert aria-hidden="true" />
-      <AlertTitle>{{ m.reviewNavidrome }}</AlertTitle>
-      <AlertDescription>
-        <p>{{ m.navidromeUnverified }}</p>
-        <Button size="sm" variant="outline" :disabled="dirty || saving" @click="remoteOpen = true">{{ m.confirmNavidrome }}</Button>
-      </AlertDescription>
-    </Alert>
+    <PageNotice v-if="playlist.suspect_count != null" :title="m.unusualYoutubeChange">
+      {{ m.suspectSnapshot(playlist.suspect_count, playlist.upstream.length) }}
+      <template #action><Button size="sm" variant="outline" :disabled="dirty || saving" @click="snapshotOpen = true">{{ m.confirmYoutube }}</Button></template>
+    </PageNotice>
+    <PageNotice v-if="playlist.remote_conflict" :title="m.reviewNavidrome">
+      {{ m.navidromeUnverified }}
+      <template #action><Button size="sm" variant="outline" :disabled="dirty || saving" @click="remoteOpen = true">{{ m.confirmNavidrome }}</Button></template>
+    </PageNotice>
     <div class="playlist-identity">
       <CoverArt :url="cover" size="header" />
       <div>
-        <p class="font-bold">{{ m.sourceKindLabel(source?.kind ?? 'playlist') }}</p>
+        <p class="font-semibold">{{ m.sourceKindLabel(source?.kind ?? 'playlist') }}</p>
         <p class="text-muted-foreground" role="status">{{ dirty ? m.unsavedChanges : playlist.has_overlay ? m.savedChanges : local ? m.matchesImport : m.matchesYoutube }}</p>
       </div>
     </div>

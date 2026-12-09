@@ -3,6 +3,7 @@ import { m } from "@/lib/i18n"
 import { computed, nextTick, ref } from "vue"
 import { FileUp, Replace } from "@lucide/vue"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api, type Asset, type Candidate } from "@/lib/api"
@@ -88,7 +89,7 @@ function submit() {
       error.value = m.videoRequired
       return
     }
-    void decide(() => api.replaceTrack(props.trackId, video.value.trim()), m.replacementChosen)
+    void decide(() => api.replaceTrack(props.trackId, video.value.trim()), () => m.replacementChosen)
   } else if (mode.value === "file") {
     const chosen = file.value
     if (!chosen) {
@@ -130,7 +131,7 @@ const uploadLabel = computed(() => progress.value === null
         <Input :id="field" ref="input" v-model="video" name="replacement-video" autocomplete="off" :spellcheck="false"
           :placeholder="m.ownReplacementPlaceholder" :disabled="busy || disabled"
           :aria-invalid="!!error" :aria-describedby="error ? `${field}-error` : undefined" />
-        <Button type="submit" variant="outline" :disabled="busy || disabled">{{ busy ? m.checkingVideo : m.useVideo }}</Button>
+        <Button type="submit" variant="outline" :disabled="busy || disabled">{{ busy ? m.savingVideo : m.useVideo }}</Button>
         <Button type="button" variant="ghost" :disabled="busy" @click="hide">{{ m.cancel }}</Button>
       </div>
     </template>
@@ -172,6 +173,6 @@ const uploadLabel = computed(() => progress.value === null
         <Button type="button" variant="ghost" :disabled="busy" @click="hide">{{ m.cancel }}</Button>
       </div>
     </template>
-    <p v-if="error" :id="`${field}-error`" class="text-destructive review-replace-error" role="alert">{{ error }}</p>
+    <FieldError v-if="error" :id="`${field}-error`">{{ error }}</FieldError>
   </form>
 </template>

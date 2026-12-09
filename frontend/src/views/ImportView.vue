@@ -6,6 +6,7 @@ import EmptyState from "@/components/EmptyState.vue"
 import FolderPicker from "@/components/FolderPicker.vue"
 import JobDetails from "@/components/JobDetails.vue"
 import PageHeader from "@/components/PageHeader.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { api, type ImportReport } from "@/lib/api"
@@ -94,9 +95,9 @@ const counts = computed(() => result.value ? [
     <div class="record-list"><JobDetails :job="importJob" :title="jobTitle(importJob, sources)" /></div>
   </section>
 
-  <p v-if="loadError" class="inline-error" role="alert">{{ loadError }}
-    <Button variant="outline" size="sm" @click="load">{{ m.retry }}</Button>
-  </p>
+  <PageNotice v-if="loadError" tone="error">{{ loadError }}
+    <template #action><Button variant="outline" size="sm" @click="load">{{ m.retry }}</Button></template>
+  </PageNotice>
   <section v-if="result" class="section import-report" aria-labelledby="import-report-title">
     <h2 id="import-report-title" class="section-title">{{ result.dry_run ? m.latestImportPlan : m.latestImport }}</h2>
     <p class="page-description wrap-anywhere">{{ m.importFrom(result.folder) }}</p>

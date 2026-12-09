@@ -3,6 +3,7 @@ import { m } from "@/lib/i18n"
 import { ChevronRight, CornerLeftUp, Folder, FolderOpen } from "@lucide/vue"
 import { computed, nextTick, ref } from "vue"
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { api, type FolderListing } from "@/lib/api"
@@ -88,7 +89,7 @@ function choose() {
           <button v-else type="button" @click="browse(crumb.path, true)">{{ crumb.name }}</button>
         </template>
       </nav>
-      <p v-if="error" class="text-destructive text-sm" role="alert">{{ error }}</p>
+      <FieldError v-if="error">{{ error }}</FieldError>
       <div ref="list" class="folder-list" tabindex="-1" :aria-busy="loading">
         <p v-if="!listing" class="folder-list-state" role="status">{{ loading ? m.foldersLoading : "" }}</p>
         <ul v-else :aria-label="m.subfoldersOf(listing.path)" @keydown="step">

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { Activity, AudioLines, CircleHelp, FolderInput, LibraryBig, ListMusic, Settings2, TriangleAlert, X } from "@lucide/vue"
+import { Activity, AudioLines, CircleHelp, FolderInput, LibraryBig, ListMusic, Settings2 } from "@lucide/vue"
 import { nextTick, ref, watch } from "vue"
 import { useRoute } from "vue-router"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import LyricsSheet from "@/components/LyricsSheet.vue"
+import MessageBubble from "@/components/MessageBubble.vue"
+import PageNotice from "@/components/PageNotice.vue"
 import PlayerBar from "@/components/PlayerBar.vue"
 import { number } from "@/lib/format"
 import { provideWorkspace } from "@/lib/workspace"
@@ -19,7 +20,7 @@ const navigation = [
   { to: "/settings", text: m.settings, icon: Settings2 },
 ]
 
-const { error, message, pendingCandidates, report, refresh } = provideWorkspace()
+const { error, pendingCandidates, refresh } = provideWorkspace()
 const route = useRoute()
 const main = ref<HTMLElement>()
 
@@ -51,22 +52,12 @@ watch(() => route.path, async (path, previous) => {
       </nav>
     </aside>
     <main id="main-content" ref="main" class="workspace" tabindex="-1">
-      <Transition name="message">
-        <div v-if="message" class="success-note" role="status">
-          <span>{{ message }}</span>
-          <Button size="icon-sm" variant="ghost" :aria-label="m.dismissMessage" @click="report('')"><X aria-hidden="true" /></Button>
-        </div>
-      </Transition>
-      <Alert v-if="error" variant="destructive" class="mb-6" role="alert">
-        <TriangleAlert aria-hidden="true" />
-        <AlertTitle>{{ m.serviceUnavailable }}</AlertTitle>
-        <AlertDescription>
-          <span>{{ error }}</span>
-          <Button class="mt-2" variant="outline" size="sm" @click="refresh">{{ m.retry }}</Button>
-        </AlertDescription>
-      </Alert>
+      <PageNotice v-if="error" tone="error" :title="m.serviceUnavailable">{{ error }}
+        <template #action><Button variant="outline" size="sm" @click="refresh">{{ m.retry }}</Button></template>
+      </PageNotice>
       <RouterView />
     </main>
+    <MessageBubble />
     <PlayerBar />
     <LyricsSheet />
   </div>

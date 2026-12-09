@@ -9,6 +9,9 @@ export function messageOf(error: unknown) {
   return error instanceof Error ? error.message : m.actionFailed
 }
 
+/** The result of an action: it floats over the page until it times out or is dismissed. */
+export interface Notice { id: number; text: string; tone: "success" | "error" }
+
 export function provideWorkspace() {
   const sources = ref<Source[]>([])
   const jobs = ref<Job[]>([])
@@ -17,7 +20,8 @@ export function provideWorkspace() {
   const loading = ref(true)
   const error = ref("")
   const jobError = ref("")
-  const message = ref("")
+  const notice = ref<Notice | null>(null)
+  let noticeId = 0
   const activeJob = computed(() => jobs.value.find(isActive))
   const pendingCandidates = computed(() => candidates.value.filter(candidate => ["pending", "proposed", "review"].includes(candidate.status)))
   let pendingPoll: ReturnType<typeof setTimeout> | undefined
@@ -67,8 +71,18 @@ export function provideWorkspace() {
       pendingPoll = setTimeout(schedulePoll, activeJob.value ? 1800 : 6500)
   }
 
+  /** Confirms an action that worked. */
   function report(text: string) {
-    message.value = text
+    notice.value = text ? { id: ++noticeId, text, tone: "success" } : null
+  }
+
+  /** Reports an action that failed; the message stays until dismissed. */
+  function fail(problem: unknown) {
+    notice.value = { id: ++noticeId, text: typeof problem === "string" ? problem : messageOf(problem), tone: "error" }
+  }
+
+  function dismiss() {
+    notice.value = null
   }
 
   async function startSync(sourceId?: number) {
@@ -80,8 +94,8 @@ export function provideWorkspace() {
   onMounted(() => { void refresh(); void schedulePoll() })
   onUnmounted(() => { stopped = true; clearTimeout(pendingPoll) })
 
-  const workspace = { sources, jobs, candidates, status, loading, error, jobError, message, activeJob, pendingCandidates,
-    refresh, refreshJobs, report, startSync }
+  const workspace = { sources, jobs, candidates, status, loading, error, jobError, notice, activeJob, pendingCandidates,
+    refresh, refreshJobs, report, fail, dismiss, startSync }
   provide(workspaceKey, workspace)
   return workspace
 }
