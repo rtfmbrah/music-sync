@@ -19,3 +19,26 @@ url = "2.5"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "signal", "time"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.26", features = ["v4"] }
+
+# Adapted from the BeautifulRust lint set in .agents/skills/rust-review/lints/. The crates
+# have no outside users, so the rules for published libraries stay off.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+redundant_clone = "warn"
+string_add = "warn"
+dbg_macro = "warn"
+todo = "warn"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+# Domain names such as `Track::track_number` and Deezer's `record_type` read better whole.
+struct_field_names = "allow"

@@ -66,8 +66,8 @@ fn walk(folder: &Path, skip: &[PathBuf], problems: &mut Vec<Problem>) -> Vec<Pat
             problems.push(problem(&directory, "Folder could not be read"));
             continue;
         };
-        let mut entries: Vec<_> = entries.filter_map(|entry| entry.ok()).collect();
-        entries.sort_by_key(|entry| entry.file_name());
+        let mut entries: Vec<_> = entries.filter_map(std::result::Result::ok).collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
         for entry in entries.into_iter().rev() {
             let path = entry.path();
             match entry.file_type() {
@@ -136,8 +136,10 @@ fn parse_probe(value: &Value) -> Option<Probe> {
     let bitrate = number(&stream["bit_rate"]).or_else(|| number(&format["bit_rate"]));
     Some(Probe {
         codec: stream["codec_name"].as_str()?.to_owned(),
-        bitrate_kbps: bitrate.map_or(0, |bits| (bits / 1000.0).round() as u32),
-        duration_secs: duration.map(|seconds| seconds.round() as u32),
+        bitrate_kbps: bitrate
+            .and_then(|bits| crate::whole(bits / 1000.0))
+            .unwrap_or(0),
+        duration_secs: duration.and_then(crate::whole),
         tags,
     })
 }

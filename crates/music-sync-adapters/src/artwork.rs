@@ -145,7 +145,7 @@ impl Deezer {
             .get(url)
             .query(query)
             .send()
-            .and_then(|response| response.error_for_status())
+            .and_then(reqwest::blocking::Response::error_for_status)
             .map_err(|_| Error::Temporary)?;
         let mut body = Vec::new();
         response

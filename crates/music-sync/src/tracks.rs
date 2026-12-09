@@ -10,7 +10,7 @@ use music_sync_app::{
 };
 use music_sync_core::{Metadata, MetadataEdit};
 
-use crate::display;
+use crate::{cli::TagArgs, display};
 
 /// Lyrics longer than this are not stored; LRCLIB's longest songs stay well below it.
 const LYRICS_LIMIT: usize = 64 * 1024;
@@ -97,7 +97,7 @@ pub fn show(app: &App, id: &str) -> Result<()> {
         Some(Artwork::Missing) => "none found",
         None => "not looked up yet",
     };
-    let field = |value: Option<&str>| value.map(display).unwrap_or_else(|| "–".into());
+    let field = |value: Option<&str>| value.map_or_else(|| "–".into(), display);
     println!("Title   {}", display(&tags.title));
     println!("Artist  {}", field(tags.artist.as_deref()));
     println!("Album   {}", field(tags.album.as_deref()));
@@ -166,7 +166,7 @@ pub fn edit_lyrics(app: &App, id: &str) -> Result<()> {
     let removed = text.is_empty();
     app.edit_metadata(
         id,
-        MetadataEdit {
+        &MetadataEdit {
             lyrics: Some(text),
             ..MetadataEdit::default()
         },
@@ -215,4 +215,50 @@ fn in_editor(text: &str) -> Result<Option<String>> {
     String::from_utf8(edited)
         .map(Some)
         .map_err(|_| Error::Invalid)
+}
+
+/// Shows a track's tags without options, otherwise changes them.
+pub fn tags(app: &App, args: TagArgs) -> Result<bool> {
+    let TagArgs {
+        id,
+        title,
+        artist,
+        album,
+        genre,
+        lyrics_file,
+        lyrics,
+        refresh,
+    } = args;
+    let fields = [&title, &artist, &album, &genre]
+        .iter()
+        .any(|value| value.is_some())
+        || lyrics_file.is_some();
+    if !fields && !lyrics && !refresh {
+        show(app, &id)?;
+        return Ok(true);
+    }
+    if refresh {
+        app.refresh_tags(&id)?;
+        println!("The next sync reads the tags of {id} from YouTube again.");
+    }
+    if lyrics {
+        edit_lyrics(app, &id)?;
+    }
+    if fields {
+        let lyrics = lyrics_file
+            .map(fs::read_to_string)
+            .transpose()
+            .map_err(|_| Error::Invalid)?;
+        app.edit_metadata(
+            &id,
+            &MetadataEdit {
+                title,
+                artist,
+                album,
+                genre,
+                lyrics,
+            },
+        )?;
+    }
+    Ok(true)
 }

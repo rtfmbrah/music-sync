@@ -1,0 +1,5 @@
+# Tests may unwrap: a panic is the assertion there.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+# Product names in doc comments, not code.
+doc-valid-idents = ["YouTube", "FFmpeg", "IPv4", "IPv6", "..."]

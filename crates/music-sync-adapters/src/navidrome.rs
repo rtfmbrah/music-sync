@@ -36,7 +36,7 @@ pub struct Navidrome {
 impl Navidrome {
     pub fn new(
         url: &str,
-        library_prefix: String,
+        library_prefix: &str,
         credentials: Credentials,
         jellyfin_token: Option<String>,
     ) -> Result<Self> {
@@ -78,7 +78,7 @@ impl Navidrome {
         let mut endpoint = self.url.clone();
         endpoint
             .path_segments_mut()
-            .map_err(|_| Error::Invalid)?
+            .map_err(|()| Error::Invalid)?
             .pop_if_empty()
             .extend(segments);
         Ok(endpoint)
@@ -372,6 +372,7 @@ fn response_json(response: Response) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| Error::Tool)
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "it is passed to map_err")]
 fn network(error: reqwest::Error) -> Error {
     if error.is_timeout() {
         Error::Timeout

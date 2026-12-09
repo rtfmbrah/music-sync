@@ -90,6 +90,7 @@ mod tests {
     use super::*;
     use std::{
         ffi::CString,
+        fmt::Write as _,
         fs,
         os::unix::{ffi::OsStrExt, fs::symlink},
     };
@@ -118,7 +119,10 @@ mod tests {
         let path = dir.path().join("sync.log");
         fs::write(
             &path,
-            (0..250).map(|n| format!("line {n}\n")).collect::<String>(),
+            (0..250).fold(String::new(), |mut text, n| {
+                writeln!(text, "line {n}").unwrap();
+                text
+            }),
         )
         .unwrap();
         let lines = tail(&path).unwrap();
@@ -148,6 +152,7 @@ mod tests {
         assert!(tail(&path).is_err());
         fs::remove_dir(&path).unwrap();
         let name = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: `name` is a NUL-terminated path that lives through the call.
         assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
         assert!(tail(&path).is_err());
     }

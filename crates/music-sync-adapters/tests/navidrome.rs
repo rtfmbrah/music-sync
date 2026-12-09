@@ -1,3 +1,7 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "test helpers fail the test with a panic"
+)]
 use std::{
     collections::BTreeMap,
     io::{BufRead, BufReader, Read, Write},
@@ -116,7 +120,7 @@ fn stub(exchanges: Vec<Exchange>) -> (Navidrome, thread::JoinHandle<()>) {
     });
     let client = Navidrome::new(
         &format!("http://{address}"),
-        "/music".into(),
+        "/music",
         Credentials::Key(FIXTURE_KEY.into()),
         None,
     )

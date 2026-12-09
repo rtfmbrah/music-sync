@@ -11,7 +11,7 @@ fn uploads_playlist_cover_only_when_the_server_has_a_placeholder() {
     let secret = |var| read_credential(&PathBuf::from(env::var_os(var).unwrap())).unwrap();
     let target = Navidrome::new(
         &url,
-        "/music".into(),
+        "/music",
         Credentials::Password {
             user: env::var("MUSIC_SYNC_TEST_NAVIDROME_USER").unwrap(),
             password: secret("MUSIC_SYNC_TEST_NAVIDROME_PASSWORD_FILE"),

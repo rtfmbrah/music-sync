@@ -177,7 +177,7 @@ impl Reply {
         let candidate = Metadata {
             title: self.track_name.clone(),
             artist: Some(self.artist_name.clone()),
-            duration_secs: Some(self.duration.round() as u32),
+            duration_secs: crate::whole(self.duration),
             ..Metadata::default()
         };
         if self.instrumental
@@ -188,8 +188,9 @@ impl Reply {
             return None;
         }
         self.synced_lyrics
+            .as_deref()
             .and_then(sanitize)
-            .or_else(|| self.plain_lyrics.and_then(sanitize))
+            .or_else(|| self.plain_lyrics.as_deref().and_then(sanitize))
     }
 
     /// The lyrics when the reply is exactly the track: title, artist, album and length.
@@ -204,8 +205,9 @@ impl Reply {
             return None;
         }
         self.synced_lyrics
+            .as_deref()
             .and_then(sanitize)
-            .or_else(|| self.plain_lyrics.and_then(sanitize))
+            .or_else(|| self.plain_lyrics.as_deref().and_then(sanitize))
     }
 }
 
@@ -223,7 +225,7 @@ fn identity(value: &str) -> String {
         .join(" ")
 }
 
-fn sanitize(value: String) -> Option<String> {
+fn sanitize(value: &str) -> Option<String> {
     let value = value.trim();
     if value.is_empty()
         || value.len() > LYRICS_LIMIT

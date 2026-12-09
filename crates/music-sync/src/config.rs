@@ -12,7 +12,7 @@ use music_sync_adapters::{
 };
 use music_sync_app::{
     App, Pacing,
-    ports::{Error, PlaylistTarget, Result, Store},
+    ports::{Error, Events, PlaylistTarget, Result, Store},
 };
 use std::sync::Arc;
 
@@ -85,14 +85,18 @@ impl Config {
             Some(dir) if stored_library => PathBuf::from(dir),
             _ => self.music.clone(),
         };
-        let media = Arc::new(self.media_at(music)?);
+        let events = Arc::new(TextLog::new(self.state.join("sync.log")));
+        let log = Arc::clone(&events);
+        let media = Arc::new(
+            self.media_at(&music)?
+                .with_notes(Arc::new(move |line: &str| log.note(line))),
+        );
         let navidrome = if self.publishing_enabled() {
             self.nav_client()?
                 .map(|target| Arc::new(target) as Arc<dyn PlaylistTarget>)
         } else {
             None
         };
-        let events = Arc::new(TextLog::new(self.state.join("sync.log")));
         let pacing = Pacing {
             minimum_interval: Duration::from_secs(integer("MUSIC_SYNC_PACE_SECONDS", 8, 5)?),
             hourly_requests: integer("MUSIC_SYNC_HOURLY_BUDGET", 250, 1)?
@@ -112,10 +116,10 @@ impl Config {
 
     /// Media tools for the configured default library, for commands that need no catalog.
     pub fn media(&self) -> Result<Media> {
-        self.media_at(self.music.clone())
+        self.media_at(&self.music)
     }
 
-    fn media_at(&self, music: PathBuf) -> Result<Media> {
+    fn media_at(&self, music: &Path) -> Result<Media> {
         private_dir(&self.state)?;
         let youtube_cache = self.state.join("yt-dlp-cache");
         private_dir(&youtube_cache)?;
@@ -157,7 +161,7 @@ impl Config {
             .transpose()?;
         let library =
             env::var("MUSIC_SYNC_NAVIDROME_LIBRARY_PREFIX").map_err(|_| Error::Invalid)?;
-        Navidrome::new(url, library, credentials, jellyfin).map(Some)
+        Navidrome::new(url, &library, credentials, jellyfin).map(Some)
     }
 
     pub fn publishing_enabled(&self) -> bool {

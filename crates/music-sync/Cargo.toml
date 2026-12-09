@@ -21,3 +21,6 @@ libc = "0.2"
 axum = { version = "0.7.9", optional = true }
 tokio = { workspace = true, optional = true, features = ["fs", "io-util"] }
 http-body-util = { version = "0.1.5", optional = true }
+
+[lints]
+workspace = true

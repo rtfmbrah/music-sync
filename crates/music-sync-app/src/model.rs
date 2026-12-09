@@ -86,6 +86,10 @@ pub struct Schedule {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the stored state; an enum would change the state file"
+)]
 pub struct Source {
     pub id: u64,
     pub kind: Kind,

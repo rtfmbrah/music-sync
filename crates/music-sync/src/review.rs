@@ -3,7 +3,7 @@
 
 use music_sync_app::{App, model::CandidateStatus, ports::Result};
 
-use crate::display;
+use crate::{cli::CandidateAction, display};
 
 fn length(seconds: Option<u32>) -> String {
     seconds.map_or_else(String::new, |secs| {
@@ -100,4 +100,25 @@ pub fn list(app: &App, all: bool) -> Result<()> {
         );
     }
     Ok(())
+}
+
+pub fn run(app: &App, command: CandidateAction) -> Result<bool> {
+    match command {
+        CandidateAction::List { all } => list(app, all)?,
+        CandidateAction::Approve { id } => app.candidate_action(id, true)?,
+        CandidateAction::Dismiss { id } => app.candidate_action(id, false)?,
+        CandidateAction::Search { track } => match app.search_replacements(&track)? {
+            0 => println!("No new suggestion found."),
+            found => println!("{found} new suggestion(s); list them with `candidates list`."),
+        },
+        CandidateAction::Replace { track, video } => {
+            let chosen = app.replace_track(&track, &video)?;
+            println!(
+                "#{} {} is the replacement; it downloads at the next sync.",
+                chosen.id,
+                display(&chosen.title)
+            );
+        }
+    }
+    Ok(true)
 }

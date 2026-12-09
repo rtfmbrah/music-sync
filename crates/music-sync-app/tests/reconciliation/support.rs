@@ -1,0 +1,446 @@
+//! Synthetic ports and fixtures shared by the sync tests.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use music_sync_app::{
+    App, Pacing,
+    model::{
+        Artwork, ImportFile, ImportScan, ListedTrack, Recording, ReleaseInfo, RemotePlaylist,
+        RemoteSong, Snapshot, State,
+    },
+    ports::{Acquirer, Error, Events, LibraryFiles, PlaylistTarget, Result, StateLock, Store},
+};
+use music_sync_core::{Kind, Metadata};
+
+pub(crate) const A: &str = "aaaaaaaaaaa";
+
+pub(crate) const B: &str = "bbbbbbbbbbb";
+
+pub(crate) const C: &str = "ccccccccccc";
+
+pub(crate) const D: &str = "ddddddddddd";
+
+#[derive(Default)]
+pub(crate) struct InMemory(pub(crate) Mutex<State>);
+
+pub(crate) struct SingleThreaded;
+
+impl StateLock for SingleThreaded {}
+
+impl Store for InMemory {
+    fn lock(&self) -> Result<Box<dyn StateLock>> {
+        Ok(Box::new(SingleThreaded))
+    }
+
+    fn job_lock(&self) -> Result<Box<dyn StateLock>> {
+        Ok(Box::new(SingleThreaded))
+    }
+
+    fn load(&self) -> Result<State> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+
+    fn save(&self, state: &State) -> Result<()> {
+        self.0.lock().unwrap().clone_from(state);
+        Ok(())
+    }
+}
+
+/// Reconciliation never touches import folders or moves the library.
+pub(crate) struct NoFiles;
+
+impl LibraryFiles for NoFiles {
+    fn root(&self) -> PathBuf {
+        PathBuf::from("/fixture-library")
+    }
+    fn scan(&self, _: &Path) -> Result<ImportScan> {
+        unreachable!("reconciliation does not import")
+    }
+    fn fingerprint(&self, _: &Path) -> Result<Vec<u32>> {
+        unreachable!("reconciliation does not import")
+    }
+    fn import(&self, _: &ImportFile, _: &str, _: &Metadata) -> Result<String> {
+        unreachable!("reconciliation does not import")
+    }
+    fn prepare_root(&self, _: &Path) -> Result<PathBuf> {
+        unreachable!("reconciliation does not move the library")
+    }
+    fn copy_to(&self, _: &Path, _: &str) -> Result<()> {
+        unreachable!("reconciliation does not move the library")
+    }
+    fn switch_root(&self, _: &Path) -> Result<()> {
+        unreachable!("reconciliation does not move the library")
+    }
+    fn remove_from(&self, _: &Path, path: &str) -> Result<()> {
+        // Only a download whose audio the library already held is removed.
+        REMOVED.lock().unwrap().push(path.into());
+        Ok(())
+    }
+}
+
+pub(crate) static REMOVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub(crate) struct IgnoreEvents;
+
+impl Events for IgnoreEvents {
+    fn progress(&self, _: &music_sync_app::model::Job) {}
+    fn note(&self, _: &str) {}
+}
+
+#[derive(Default)]
+pub(crate) struct Library {
+    pub(super) snapshots: Mutex<BTreeMap<String, Snapshot>>,
+    pub(super) inspected: Mutex<BTreeMap<String, Result<Recording>>>,
+    pub(super) downloaded: Mutex<Vec<String>>,
+    pub(super) download_failures: Mutex<BTreeMap<String, Error>>,
+    pub(super) artwork_calls: Mutex<Vec<(String, bool, bool)>>,
+    pub(super) thumbnail_only: Mutex<BTreeSet<String>>,
+    pub(super) artwork_failures: Mutex<BTreeSet<String>>,
+    pub(super) collection_calls: Mutex<Vec<String>>,
+    pub(super) collection_down: Mutex<bool>,
+    pub(super) title_tracks: Mutex<BTreeSet<String>>,
+    pub(super) lyrics_calls: Mutex<Vec<String>>,
+    pub(super) lyrics_down: Mutex<bool>,
+    pub(super) retagged: Mutex<Vec<(String, Option<String>)>>,
+    /// Song search results; without them the fake has no song search, like Deezer-less setups.
+    pub(super) songs: Mutex<Option<Vec<Recording>>>,
+    pub(super) video_searches: Mutex<Vec<String>>,
+    /// The audio fingerprint a download of each video yields; none by default.
+    pub(super) prints: Mutex<BTreeMap<String, Vec<u32>>>,
+    /// What the owner does while the next download runs.
+    pub(super) during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Library {
+    pub(crate) fn set_playlist(&self, id: &str, members: &[&str], complete: bool) {
+        let tracks = members
+            .iter()
+            .map(|track| ListedTrack {
+                occurrence_id: None,
+                video_id: Some((*track).to_owned()),
+                title: Some(format!("Track {track}")),
+                channel: None,
+                duration_secs: None,
+            })
+            .collect();
+        self.snapshots.lock().unwrap().insert(
+            id.into(),
+            Snapshot {
+                title: "Synthetic playlist".into(),
+                cover: None,
+                complete,
+                hidden_unavailable: 0,
+                tracks,
+            },
+        );
+    }
+}
+
+impl Library {
+    pub(crate) fn hide_unavailable(&self, id: &str, hidden: usize) {
+        self.snapshots
+            .lock()
+            .unwrap()
+            .get_mut(id)
+            .unwrap()
+            .hidden_unavailable = hidden;
+    }
+}
+
+impl Acquirer for Library {
+    fn playlist(&self, id: &str) -> Result<Snapshot> {
+        self.snapshots
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or(Error::NotFound)
+    }
+
+    fn inspect(&self, id: &str) -> Result<Recording> {
+        self.inspected
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| Ok(released(id, id)))
+    }
+
+    fn searches_songs(&self) -> bool {
+        self.songs.lock().unwrap().is_some()
+    }
+
+    fn search_songs(&self, _: &str) -> Result<Vec<Recording>> {
+        Ok(self.songs.lock().unwrap().clone().unwrap_or_default())
+    }
+
+    fn search(&self, query: &str) -> Result<Vec<Recording>> {
+        self.video_searches
+            .lock()
+            .unwrap()
+            .push(query.trim().into());
+        // Like a real search, a hit carries the searched title; the "example song" fixture
+        // keeps a plain and a remix version side by side.
+        if query.contains("An example song") {
+            return Ok(vec![
+                released(B, "An example song"),
+                released(C, "An example song (Test Remix)"),
+            ]);
+        }
+        Ok(vec![released(B, query.trim())])
+    }
+
+    fn acquire(&self, recording: &Recording) -> Result<(String, Vec<u32>)> {
+        if let Some(error) = self.download_failures.lock().unwrap().get(&recording.id) {
+            return Err(*error);
+        }
+        self.downloaded.lock().unwrap().push(recording.id.clone());
+        let owner = self.during_download.lock().unwrap().take();
+        if let Some(owner) = owner {
+            owner();
+        }
+        let print = self
+            .prints
+            .lock()
+            .unwrap()
+            .get(&recording.id)
+            .cloned()
+            .unwrap_or_default();
+        Ok((path_for(&recording.id), print))
+    }
+
+    fn present(&self, path: &str) -> bool {
+        self.downloaded
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| path_for(id) == path)
+    }
+
+    fn retag(&self, path: &str, _: &str, metadata: &Metadata) -> Result<()> {
+        self.retagged
+            .lock()
+            .unwrap()
+            .push((path.into(), metadata.album.clone()));
+        Ok(())
+    }
+    fn knows_releases(&self) -> bool {
+        true
+    }
+    fn release(&self, metadata: &Metadata) -> Result<ReleaseInfo> {
+        self.collection_calls
+            .lock()
+            .unwrap()
+            .push(metadata.title.clone());
+        if *self.collection_down.lock().unwrap() {
+            return Err(Error::Temporary);
+        }
+        let title_track = self.title_tracks.lock().unwrap().contains(&metadata.title);
+        Ok(match metadata.title.as_str() {
+            "To the Hellfire" if !title_track => ReleaseInfo {
+                album: Some("...And I Return To Nothingness - EP".into()),
+                genre: Some("Metal".into()),
+            },
+            "Loose video" => ReleaseInfo {
+                album: Some("Found album".into()),
+                genre: Some("Electro".into()),
+            },
+            _ => ReleaseInfo::default(),
+        })
+    }
+    fn finds_lyrics(&self) -> bool {
+        true
+    }
+    fn lyrics(&self, metadata: &Metadata) -> Result<Option<String>> {
+        self.lyrics_calls
+            .lock()
+            .unwrap()
+            .push(metadata.title.clone());
+        if *self.lyrics_down.lock().unwrap() {
+            return Err(Error::Temporary);
+        }
+        Ok((metadata.title == "Sung song").then(|| "[00:01.00] La la".to_owned()))
+    }
+    fn embed_artwork(&self, path: &str, recording: &Recording, upgrade: bool) -> Result<Artwork> {
+        self.artwork_calls
+            .lock()
+            .unwrap()
+            .push((path.into(), recording.album_audio, upgrade));
+        if self
+            .artwork_failures
+            .lock()
+            .unwrap()
+            .contains(&recording.id)
+        {
+            return Err(Error::Temporary);
+        }
+        if self.thumbnail_only.lock().unwrap().contains(&recording.id) {
+            return Ok(Artwork::Thumbnail);
+        }
+        Ok(if recording.album_audio {
+            Artwork::Youtube
+        } else {
+            Artwork::Deezer
+        })
+    }
+    fn cache_cover(&self, _: u64, _: &str) -> Result<()> {
+        unreachable!("synthetic snapshot has no cover")
+    }
+    fn cover(&self, _: u64) -> Result<Vec<u8>> {
+        unreachable!("synthetic snapshot has no cover")
+    }
+}
+
+pub(crate) fn released(id: &str, title: &str) -> Recording {
+    Recording {
+        id: id.into(),
+        album_audio: true,
+        metadata: Metadata {
+            title: title.into(),
+            artist: Some("Fixture artist".into()),
+            album: Some("Fixture album".into()),
+            ..Metadata::default()
+        },
+    }
+}
+
+pub(crate) fn path_for(id: &str) -> String {
+    format!("fixture/{id}.opus")
+}
+
+pub(crate) fn indexed_id(id: &str) -> String {
+    format!("nav-{id}")
+}
+
+#[derive(Default)]
+pub(crate) struct FixtureTarget {
+    pub(super) available: Mutex<BTreeSet<String>>,
+    pub(super) current: Mutex<Option<Vec<String>>>,
+    pub(super) writes: Mutex<Vec<Vec<String>>>,
+}
+
+impl PlaylistTarget for FixtureTarget {
+    fn get(&self, id: &str) -> Result<RemotePlaylist> {
+        let current = self.current.lock().unwrap();
+        let songs = current
+            .as_ref()
+            .ok_or(Error::NotFound)?
+            .iter()
+            .map(|id| RemoteSong {
+                id: id.clone(),
+                title: format!("Synthetic media {id}"),
+            })
+            .collect();
+        Ok(RemotePlaylist {
+            id: id.into(),
+            songs,
+            has_custom_cover: None,
+        })
+    }
+
+    fn find_created(&self, _: &str) -> Result<Option<String>> {
+        Ok(self
+            .current
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|_| "one-playlist".into()))
+    }
+
+    fn create(&self, _: &str, _: &str) -> Result<String> {
+        let mut current = self.current.lock().unwrap();
+        assert!(current.is_none(), "playlist creation is idempotent");
+        *current = Some(Vec::new());
+        Ok("one-playlist".into())
+    }
+
+    fn resolve(&self, paths: &[String]) -> Result<BTreeMap<String, String>> {
+        let available = self.available.lock().unwrap();
+        paths
+            .iter()
+            .map(|path| {
+                let id = path
+                    .strip_prefix("fixture/")
+                    .unwrap()
+                    .strip_suffix(".opus")
+                    .unwrap();
+                if !available.contains(id) {
+                    return Err(Error::WaitingForIndex);
+                }
+                Ok((path.clone(), indexed_id(id)))
+            })
+            .collect()
+    }
+
+    fn replace(&self, _: &str, previously_read: &[String], songs: &[String]) -> Result<()> {
+        let mut current = self.current.lock().unwrap();
+        if current.as_deref() != Some(previously_read) {
+            return Err(Error::NavidromeConflict);
+        }
+        self.writes.lock().unwrap().push(songs.to_vec());
+        *current = Some(songs.to_vec());
+        Ok(())
+    }
+
+    fn upload_cover(&self, _: &str, _: Vec<u8>) -> Result<()> {
+        unreachable!("synthetic snapshot has no cover")
+    }
+}
+
+pub(crate) fn app(library: Arc<Library>, target: Option<Arc<dyn PlaylistTarget>>) -> App {
+    App::new(
+        Arc::new(InMemory::default()),
+        library,
+        Arc::new(NoFiles),
+        target,
+        Arc::new(IgnoreEvents),
+        Pacing {
+            minimum_interval: Duration::ZERO,
+            hourly_requests: 500,
+            cooldown: Duration::from_secs(60),
+        },
+    )
+}
+
+pub(crate) fn subscribe(app: &App, id: &str) -> u64 {
+    app.add_source(
+        Kind::Playlist,
+        &format!("https://music.youtube.com/playlist?list={id}"),
+        None,
+    )
+    .unwrap()
+    .id
+}
+
+#[derive(Default)]
+pub(crate) struct RecordEvents(pub(crate) Mutex<Vec<(usize, String)>>, Mutex<Vec<String>>);
+
+impl Events for RecordEvents {
+    fn note(&self, text: &str) {
+        self.1.lock().unwrap().push(text.to_owned());
+    }
+
+    fn progress(&self, job: &music_sync_app::model::Job) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((job.current, job.message.clone()));
+    }
+}
+
+/// A song search hit: the catalogue's flat result names only the song.
+pub(crate) fn song_hit(id: &str, title: &str) -> Recording {
+    Recording {
+        id: id.into(),
+        album_audio: false,
+        metadata: Metadata {
+            title: title.into(),
+            ..Metadata::default()
+        },
+    }
+}

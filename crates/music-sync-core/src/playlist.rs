@@ -76,8 +76,7 @@ pub fn align(
                 id: ids_by_track
                     .get_mut(track_id.as_str())
                     .and_then(VecDeque::pop_front)
-                    .map(str::to_owned)
-                    .unwrap_or_else(&mut next_id),
+                    .map_or_else(&mut next_id, str::to_owned),
                 track_id: track_id.clone(),
             }),
     );
@@ -185,11 +184,15 @@ pub fn observe(overlay: &Overlay, last_published: &[Entry], edited: &[Entry]) ->
             continue;
         }
 
-        let placement = match placements.get(id) {
-            Some(Placement::Move(_)) => Placement::Move(entry.id.clone()),
-            Some(Placement::Add(_)) => Placement::Add(entry.clone()),
-            None if published_ids.contains_key(id) => Placement::Move(entry.id.clone()),
-            None => Placement::Add(entry.clone()),
+        let moved = match placements.get(id) {
+            Some(Placement::Move(_)) => true,
+            Some(Placement::Add(_)) => false,
+            None => published_ids.contains_key(id),
+        };
+        let placement = if moved {
+            Placement::Move(entry.id.clone())
+        } else {
+            Placement::Add(entry.clone())
         };
         append(&mut groups, anchors.len(), placement);
     }

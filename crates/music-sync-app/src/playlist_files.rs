@@ -12,6 +12,15 @@ use crate::{App, model::State, ports::Result, sync::asset_for};
 impl App {
     /// Brings the playlist files in line with the sources. A file that cannot be written stays
     /// marked as outdated, so the next change or sync tries it again.
+    /// Writes the playlist files after a saved change. One that cannot be written is tried
+    /// again with the next change, and the sync log says why it is missing until then.
+    pub(crate) fn refresh_playlist_files(&self, state: &mut State) {
+        if let Err(error) = self.write_playlist_files(state) {
+            self.events
+                .note(&format!("Playlist files could not be written: {error}"));
+        }
+    }
+
     pub(crate) fn write_playlist_files(&self, state: &mut State) -> Result<()> {
         if !self.files.writes_playlists() {
             return Ok(());

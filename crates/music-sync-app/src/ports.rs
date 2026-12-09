@@ -39,64 +39,57 @@ impl Display for Error {
     fn fmt(&self, out: &mut Formatter<'_>) -> std::fmt::Result {
         let deadline = |time: &u64| crate::clock(*time);
         match self {
-            Self::BudgetExhausted(time) => {
-                return write!(
-                    out,
-                    "The hourly YouTube budget is used up until {}.",
-                    deadline(time)
-                );
-            }
+            Self::BudgetExhausted(time) => write!(
+                out,
+                "The hourly YouTube budget is used up until {}.",
+                deadline(time)
+            ),
             Self::ProviderBackoff(time) => {
-                return write!(out, "YouTube asked to wait until {}.", deadline(time));
+                write!(out, "YouTube asked to wait until {}.", deadline(time))
             }
-            Self::ProviderThrottled(time) => {
-                return write!(
-                    out,
-                    "YouTube is limiting requests until {}.",
-                    deadline(time)
-                );
+            Self::ProviderThrottled(time) => write!(
+                out,
+                "YouTube is limiting requests until {}.",
+                deadline(time)
+            ),
+            Self::ProviderVerification(time) => write!(
+                out,
+                "YouTube asked for bot verification; waiting until {}.",
+                deadline(time)
+            ),
+            Self::Invalid => out.write_str("Invalid link or input."),
+            Self::Conflict => {
+                out.write_str("This source already exists, or something changed meanwhile.")
             }
-            Self::ProviderVerification(time) => {
-                return write!(
-                    out,
-                    "YouTube asked for bot verification; waiting until {}.",
-                    deadline(time)
-                );
+            Self::NotFound => out.write_str("The requested item was not found."),
+            Self::Busy => out.write_str("Another job is running. Try again when it finishes."),
+            Self::CookieFile => {
+                out.write_str("The cookie file is unreadable or not a private Netscape export.")
             }
-            _ => {}
+            Self::Authentication => out.write_str("YouTube asks to sign in. Import new cookies."),
+            Self::Verification => {
+                out.write_str("YouTube asked for bot verification. The sync waits.")
+            }
+            Self::Throttled => out.write_str("YouTube is limiting requests. The sync waits."),
+            Self::Unavailable => out.write_str("The video is unavailable."),
+            Self::Timeout => out.write_str("A service took too long to answer."),
+            Self::Temporary => out.write_str("A connection failed. The next sync tries again."),
+            Self::Tool => out.write_str("A media tool failed. The sync log names the cause."),
+            Self::TooLarge => out.write_str("The audio is larger than 2 GiB."),
+            Self::Storage => out.write_str("Reading or writing the library failed."),
+            Self::Incomplete => out.write_str(
+                "YouTube listed the playlist incompletely. The last confirmed one stays.",
+            ),
+            Self::WaitingForIndex => out.write_str(
+                "Navidrome has not indexed every track yet. The playlist stays as it is.",
+            ),
+            Self::NavidromeConflict => out.write_str(
+                "The Navidrome playlist changed unexpectedly. Review it before the next sync.",
+            ),
+            Self::NavidromeChanged => out.write_str(
+                "The Navidrome playlist was edited during the sync. The next sync merges it.",
+            ),
         }
-        out.write_str(match self {
-            Self::BudgetExhausted(_)
-            | Self::ProviderBackoff(_)
-            | Self::ProviderThrottled(_)
-            | Self::ProviderVerification(_) => unreachable!(),
-            Self::Invalid => "Invalid link or input.",
-            Self::Conflict => "This source already exists, or something changed meanwhile.",
-            Self::NotFound => "The requested item was not found.",
-            Self::Busy => "Another job is running. Try again when it finishes.",
-            Self::CookieFile => "The cookie file is unreadable or not a private Netscape export.",
-            Self::Authentication => "YouTube asks to sign in. Import new cookies.",
-            Self::Verification => "YouTube asked for bot verification. The sync waits.",
-            Self::Throttled => "YouTube is limiting requests. The sync waits.",
-            Self::Unavailable => "The video is unavailable.",
-            Self::Timeout => "A service took too long to answer.",
-            Self::Temporary => "A connection failed. The next sync tries again.",
-            Self::Tool => "yt-dlp or FFmpeg failed. Run music-sync doctor.",
-            Self::TooLarge => "The audio is larger than 2 GiB.",
-            Self::Storage => "Reading or writing the library failed.",
-            Self::Incomplete => {
-                "YouTube listed the playlist incompletely. The last confirmed one stays."
-            }
-            Self::WaitingForIndex => {
-                "Navidrome has not indexed every track yet. The playlist stays as it is."
-            }
-            Self::NavidromeConflict => {
-                "The Navidrome playlist changed unexpectedly. Review it before the next sync."
-            }
-            Self::NavidromeChanged => {
-                "The Navidrome playlist was edited during the sync. The next sync merges it."
-            }
-        })
     }
 }
 
@@ -228,4 +221,6 @@ pub trait PlaylistTarget: Send + Sync {
 
 pub trait Events: Send + Sync {
     fn progress(&self, job: &crate::model::Job);
+    /// A warning that belongs in the sync log but not in a job's message.
+    fn note(&self, text: &str);
 }

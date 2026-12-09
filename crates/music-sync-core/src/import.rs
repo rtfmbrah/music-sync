@@ -106,7 +106,7 @@ pub fn title_from_name(stem: &str) -> (Option<String>, String) {
             format!("[{id}]"),
             format!("({id})"),
             format!("youtube-{id}"),
-            id.clone(),
+            id,
         ] {
             text = text.replace(&wrapped, " ");
         }

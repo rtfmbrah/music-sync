@@ -129,6 +129,15 @@ sh scripts/check-secrets.sh index
 sh tests/secret-scan.sh
 ```
 
+Lints come from `[workspace.lints]` in `Cargo.toml` (clippy pedantic and selected restriction lints) and from `clippy.toml`. These must report no warnings:
+
+```sh
+cargo clippy --workspace --all-targets --all-features
+cargo clippy --workspace --all-targets --no-default-features
+```
+
+An exception uses `#[expect(lint, reason = "...")]`, never `allow`.
+
 The test suite is synthetic and offline. The real-media import test is ignored by default: `nix-shell .nix/shell.nix --run 'cargo test -p music-sync --test cli -- --ignored'`. Live YouTube and Navidrome checks are opt-in.
 
 ## Documentation

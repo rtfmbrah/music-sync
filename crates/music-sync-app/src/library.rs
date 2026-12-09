@@ -59,7 +59,7 @@ impl App {
         // The playlist files may not have come along; write them into this library.
         state.playlist_files.clear();
         self.store.save(&state)?;
-        let _ = self.write_playlist_files(&mut state);
+        self.refresh_playlist_files(&mut state);
         Ok(LibraryAdoption { root, found, total })
     }
 
@@ -121,7 +121,7 @@ impl App {
                 // The playlist files are written anew and leave the old directory with the tracks.
                 let previous: Vec<String> = state.playlist_files.keys().cloned().collect();
                 state.playlist_files.clear();
-                let _ = self.write_playlist_files(&mut state);
+                self.refresh_playlist_files(&mut state);
                 for file in previous {
                     let _ = self
                         .files
