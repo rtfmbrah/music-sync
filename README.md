@@ -70,6 +70,8 @@ The [Dockerfile](deploy/docker/Dockerfile) builds the frontend, the release bina
 podman build -f deploy/docker/Dockerfile -t localhost/music-sync:latest .
 ```
 
+The [image workflow](.github/workflows/image.yml) builds the image on every push to `main` and publishes `ghcr.io/<owner>/<repo>:latest` and `:sha-<short>`. To use that image, set `MUSIC_SYNC_IMAGE=ghcr.io/<owner>/<repo>:latest` in the `.env` beside the compose file, then run `docker compose pull music-sync && docker compose up -d music-sync`. A new GHCR package is private by default. Either make the package public in its GitHub settings, or run `docker login ghcr.io` on the host with a token that can read packages. To build locally instead, use the `podman build` command above; the compose file defaults to `localhost/music-sync:latest`.
+
 The container has no login. Keep its port on the local network, and keep it off the reverse proxy's network. Update yt-dlp by changing `YT_DLP_VERSION` and rebuilding. Do not run a second scheduler for the same state.
 
 ## systemd

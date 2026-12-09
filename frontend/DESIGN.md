@@ -61,12 +61,12 @@ The radius token is `.375rem` (6px) for cards, controls, and cover images. Use M
 
 | Element | Size | Weight |
 | --- | --- | --- |
-| Page title | 1.75rem | 760 |
-| Section title | 1rem | 740 |
+| Page title | 1.75rem | 600 |
+| Section title | 1rem | 600 |
 | Body | .9rem | regular |
 | Meta | .78rem | regular |
 
-Use sentence case everywhere, including headings, buttons, labels, and table headers.
+Use sentence case everywhere, including headings, buttons, labels, and table headers. Weights are 400 to 600 only. Record titles use 550, and headings use 600. Hierarchy comes from size and colour.
 
 ## Row heights
 
@@ -86,12 +86,12 @@ Components live in `frontend/src/components/`. Use an existing component before 
 - `JobDetails`: a job with its state icon. The progress bar appears only while the job is running. An `aside` slot holds one action, such as "View activity" on Sources, which sits on the title line beside the time, sharing its baseline.
 - `JobSteps`: the timeline shown when an Activity job is opened, as a disclosure with the rotating ChevronRight, the pattern used by Library albums. It lists "Started", then each step (the source name, "Albums and genres", "Covers", or "Lyrics") with its summary, start time, and duration, then the end state with the total duration. A step left running in a job that is no longer active shows "Stopped before it finished.".
 - `FolderPicker`: an editable path with a Browse dialog for folders on the service host. It is used for the Import folder and the library folder on Settings. The folder list always starts with a "Parent folder" row, except at `/`. An empty folder shows "No subfolders." below that row. A failed listing shows the error above the list and keeps the previous list, so the user can navigate away.
-- `CookieImport`: pastes or reads a Netscape cookie export, checks the header and size in the browser, and offers "Save cookies" or "Replace cookies" depending on the current state. When YouTube rejects the stored cookies (`status.settings.cookies_rejected_at`), Sources shows a `.cookie-warning` line that links to `/settings#cookies`, and Settings marks the cookies entry as a problem (`dd[data-problem]`, TriangleAlert icon, destructive colour).
+- `CookieImport`: pastes or reads a Netscape cookie export, checks the header and size in the browser, and offers "Save cookies" or "Replace cookies" depending on the current state. When YouTube rejects the stored cookies (`status.settings.cookies_rejected_at`), Sources shows a page notice with a "Replace cookies" button that links to `/settings#cookies`, and Settings marks the cookies entry as a problem (`dd[data-problem]`, TriangleAlert icon, destructive colour).
 - `AppearanceSettings`: the Theme and accent controls on Settings.
 
 ## Layout
 
-The page column (`.workspace`, at most 80rem) is centred in the space beside the navigation rail.
+The page column (`.workspace`, at most 80rem) is centred in the space beside the navigation rail. The Settings header shares the 46rem width of its sections.
 
 ## Phone use (thumb zone)
 
@@ -117,6 +117,16 @@ The page summary is one sentence under the title, such as "N to decide, N withou
 
 `RefreshCw` (two arrows turning into each other) always means sync. `RotateCw` means reload or refresh data. Never use Play or Download icons for sync. When a sync button is pressed, its RefreshCw icon (class `sync-icon`) turns twice in 0.9 s with cubic-bezier(.65, 0, .35, 1), a slow start, a fast middle, and a slow stop. Reduced motion turns this off. [Lucide icons](https://lucide.dev/icons/)
 
+## Messages
+
+Three components carry feedback. Use the right one, and do not add inline success notes or inline error text.
+
+- `MessageBubble` shows the result of an action: saved, started, or failed. It floats over the bottom of the content column, measured from the content box of `main`, and clears the fixed bottom bars (player, phone tab bar, and phone page actions), so the page never moves. A success uses `role="status"`, leaves after 5 s, and pauses while hovered or focused. An error uses `role="alert"` and stays until dismissed. Both live regions stay in the DOM. Raise a message with `report(text)` or `fail(problem)` from `useWorkspace()`.
+- `PageNotice` (built on the shadcn `Alert`) shows a state of the page that lasts until it changes. Examples are a failed load with "Try again", the service being unavailable, YouTube rejecting the cookies, a playlist changed elsewhere, an unusual YouTube snapshot, and an unverified Navidrome update. A tone of `warning` uses `role="status"`, and `error` uses `role="alert"`. It takes an optional title and action slot.
+- `FieldError` (the shadcn field error) shows an error that the owner fixes in a field or dialog. It stays under that field. Use it in dialogs, the Import folder, the schedule interval, the replacement form, the folder picker, and the lyrics editor.
+
+Confirmations and short captions end without a period, such as "Sync started" and "Lyrics saved". Text with two sentences keeps its periods.
+
 ## Rules
 
 - No icon in a coloured square chip.
@@ -129,6 +139,7 @@ The page summary is one sentence under the title, such as "N to decide, N withou
 - A disabled button must show the reason. Use the `.busy-hint` class next to it, inside `.button-with-hint`. In Settings the hint appears only when the library path was changed.
 - Form controls use the shadcn `Field` and `Input` components, or the `.select` class for selects. Do not use unstyled native controls.
 - Copy has no explanatory sentences. Use at most one short sentence where one is needed.
+- Links: `.text-link` is foreground with a soft underline, and `.back-link` is muted. The amber accent stays for the primary action, selection, progress, and the review count.
 - Dialogs `MetadataDialog` and `SourceDialog` have no description line.
 
 ## Checks

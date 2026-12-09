@@ -28,6 +28,8 @@ Uploaded replacement files are accepted up to 2 GiB on their route only; other w
 
 ### Container hardening
 
+`.github/workflows/image.yml` builds the image on every push to `main` and on manual dispatch, then pushes it to GitHub Container Registry. Every action is pinned by commit SHA. The workflow's default permission is `contents: read`, and the job uses `GITHUB_TOKEN` with `packages: write` only. Checkout does not persist credentials.
+
 The image runs as UID 1000:1000. Compose sets the service's `user` to the Navidrome UID:GID so both containers can read the shared library. The compose file sets a read-only root filesystem, a tmpfs at `/tmp`, `cap_drop: ALL`, and `no-new-privileges`. Navidrome mounts the library read-only, and the optional import mount is read-only. The Docker build context is an allowlist (`.dockerignore`), so cookie and `.env` files are not copied into the image. `serve` stops on SIGTERM. A running sync stops with the process, and the store recovers it at the next start.
 
 ## Logs and repository hygiene
