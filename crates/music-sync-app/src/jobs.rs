@@ -189,12 +189,36 @@ impl App {
         state: &mut State,
         call: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
+        self.paced_as(state, true, call)
+    }
+
+    /// Like [`Self::paced`], for a call that may ask YouTube for nothing but media: a
+    /// download that reuses an inspection made moments before. It honours a cooldown and
+    /// starts one when YouTube pushes back, but it neither waits nor spends the hourly budget.
+    pub(crate) fn paced_follow_up<T>(
+        &self,
+        state: &mut State,
+        call: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        self.paced_as(state, false, call)
+    }
+
+    fn paced_as<T>(
+        &self,
+        state: &mut State,
+        counted: bool,
+        call: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
         let now = epoch();
         state
             .request_times
             .retain(|time| time.saturating_add(3600) > now);
         if state.cooldown_until > now {
             return Err(Error::ProviderBackoff(state.cooldown_until));
+        }
+        if !counted {
+            let result = self.unlocked(state, call)?;
+            return self.after_call(state, result);
         }
         if state.request_times.len() >= self.pacing.hourly_requests {
             let mut active = state.request_times.clone();
@@ -216,6 +240,11 @@ impl App {
             std::thread::sleep(wait);
             call()
         })?;
+        self.after_call(state, result)
+    }
+
+    /// Starts a cooldown when YouTube throttled the call or asked for verification.
+    fn after_call<T>(&self, state: &mut State, result: Result<T>) -> Result<T> {
         if matches!(result, Err(Error::Throttled | Error::Verification)) {
             state.cooldown_until = epoch().saturating_add(self.pacing.cooldown.as_secs());
             self.store.save(state)?;

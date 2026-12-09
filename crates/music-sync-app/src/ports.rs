@@ -135,6 +135,11 @@ pub trait Acquirer: Send + Sync {
         Ok(Vec::new())
     }
     fn acquire(&self, recording: &Recording) -> Result<(String, Vec<u32>)>;
+    /// Whether acquiring `id` now reuses what `inspect` just fetched, so the download asks
+    /// the provider for media only. Such a download does not count against the hourly budget.
+    fn reuses_inspection(&self, _id: &str) -> bool {
+        false
+    }
     fn probe_fingerprint(&self, _: &Recording) -> Result<Vec<u32>> {
         Ok(Vec::new())
     }

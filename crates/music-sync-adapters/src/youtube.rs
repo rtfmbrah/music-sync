@@ -177,6 +177,15 @@ impl Youtube {
         }
     }
 
+    /// Whether a download of `id` would reuse the info of a recent inspection.
+    pub fn remembers(&self, id: &str) -> bool {
+        self.inspected.lock().is_ok_and(|inspected| {
+            inspected
+                .iter()
+                .any(|(known, at, _)| known == id && at.elapsed() < INFO_REUSE)
+        })
+    }
+
     fn recall(&self, id: &str) -> Option<Vec<u8>> {
         let mut inspected = self.inspected.lock().ok()?;
         let index = inspected

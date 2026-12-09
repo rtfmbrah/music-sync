@@ -25,7 +25,7 @@ Music Sync reads its settings from environment variables. The defaults work for 
 | Variable | Default and purpose |
 | --- | --- |
 | `MUSIC_SYNC_PACE_SECONDS` | `8`. Minimum seconds between provider requests. The minimum is 5. |
-| `MUSIC_SYNC_HOURLY_BUDGET` | `250`. yt-dlp invocations per rolling hour. |
+| `MUSIC_SYNC_HOURLY_BUDGET` | `250`. yt-dlp invocations per rolling hour. A download that reuses the inspection just before it is not counted. |
 | `MUSIC_SYNC_COOLDOWN_SECONDS` | `1800`. Cooldown after provider throttling. The minimum is 60. |
 | `MUSIC_SYNC_INTERVAL_SECONDS` | `21600`. Interval for `schedule`. The minimum is 60. |
 

@@ -457,10 +457,13 @@ fn download_reuses_the_inspected_info_and_the_private_cache() {
     let youtube =
         Youtube::new(fake, "ffmpeg".into(), "fpcalc".into(), None).with_cache_dir(cache.clone());
 
+    assert!(!youtube.remembers("example0001"));
     let track = youtube.inspect("example0001").unwrap();
+    assert!(youtube.remembers("example0001") && !youtube.remembers("example0002"));
     let target = home.path().join("music");
     fs::create_dir(&target).unwrap();
     assert!(youtube.download("example0001", &target, &track).is_err());
+    assert!(!youtube.remembers("example0001"));
     assert!(youtube.download("example0001", &target, &track).is_err());
 
     let calls = fs::read_to_string(&log).unwrap();

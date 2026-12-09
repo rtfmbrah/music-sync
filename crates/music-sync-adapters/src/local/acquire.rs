@@ -206,6 +206,10 @@ impl Acquirer for Media {
         Ok((relative, fingerprint))
     }
 
+    fn reuses_inspection(&self, id: &str) -> bool {
+        self.youtube.remembers(id)
+    }
+
     fn present(&self, path: &str) -> bool {
         self.music_path(path)
             .ok()

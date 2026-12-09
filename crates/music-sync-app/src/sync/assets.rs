@@ -214,7 +214,12 @@ impl App {
             if let Some(edit) = &to_write_edits {
                 edit.apply_for_file(&mut to_write.metadata);
             }
-            let (path, fingerprint) = self.paced(state, || self.media.acquire(&to_write))?;
+            let acquire = || self.media.acquire(&to_write);
+            let (path, fingerprint) = if self.media.reuses_inspection(&id) {
+                self.paced_follow_up(state, acquire)?
+            } else {
+                self.paced(state, acquire)?
+            };
             // The owner may have edited the tags during the download.
             let edits = state.assets.get(&id).and_then(|asset| asset.edits.clone());
             let retag_pending = edits.is_some() && edits != to_write_edits;

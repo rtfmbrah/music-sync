@@ -112,6 +112,8 @@ pub(crate) struct Library {
     pub(super) video_searches: Mutex<Vec<String>>,
     /// The audio fingerprint a download of each video yields; none by default.
     pub(super) prints: Mutex<BTreeMap<String, Vec<u32>>>,
+    /// Whether a download reuses the inspection before it, as the yt-dlp adapter's does.
+    pub(super) reuses_inspection: Mutex<bool>,
     /// What the owner does while the next download runs.
     pub(super) during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -193,6 +195,10 @@ impl Acquirer for Library {
             ]);
         }
         Ok(vec![released(B, query.trim())])
+    }
+
+    fn reuses_inspection(&self, _: &str) -> bool {
+        *self.reuses_inspection.lock().unwrap()
     }
 
     fn acquire(&self, recording: &Recording) -> Result<(String, Vec<u32>)> {

@@ -543,3 +543,39 @@ fn unavailable_track_does_not_spend_budget_again_during_continuation() {
     assert_eq!(*media.downloaded.lock().unwrap(), [B, A]);
     assert!(app.snapshot().unwrap().unavailable_tracks.is_empty());
 }
+
+#[test]
+fn a_download_reusing_its_inspection_spends_no_budget_but_honours_throttling() {
+    let media = Arc::new(Library::default());
+    *media.reuses_inspection.lock().unwrap() = true;
+    let store = Arc::new(InMemory::default());
+    let app = App::new(
+        store.clone(),
+        media.clone(),
+        Arc::new(NoFiles),
+        None,
+        Arc::new(IgnoreEvents),
+        Pacing {
+            minimum_interval: Duration::ZERO,
+            hourly_requests: 3,
+            cooldown: Duration::from_secs(60),
+        },
+    );
+    let id = subscribe(&app, "PLfollowup");
+    media.set_playlist("PLfollowup", &[A, B], true);
+    // One playlist read and two inspections fit the budget; the downloads cost nothing.
+    assert_eq!(app.sync(Some(id)).unwrap().status, "complete");
+    assert_eq!(*media.downloaded.lock().unwrap(), [A, B]);
+    assert_eq!(app.snapshot().unwrap().request_times.len(), 3);
+
+    store.0.lock().unwrap().request_times.clear();
+    media.set_playlist("PLfollowup", &[A, B, C], true);
+    media
+        .download_failures
+        .lock()
+        .unwrap()
+        .insert(C.into(), Error::Throttled);
+    let paused = app.sync(Some(id)).unwrap();
+    assert_eq!(paused.status, "cooldown");
+    assert!(app.snapshot().unwrap().cooldown_until > 0);
+}
