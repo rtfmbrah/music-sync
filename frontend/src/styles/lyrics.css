@@ -48,7 +48,5 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
   .lyrics-sheet[data-state="closed"] { animation: lyrics-drop var(--duration-base) var(--ease-out) forwards; }
   .lyrics-foot [data-slot="button"] { min-height: 2.75rem; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .lyric-line { transition: none; }
-  .lyrics-sheet[data-state] { animation: none; }
-}
+:root[data-motion="reduce"] .lyric-line { transition: none; }
+:root[data-motion="reduce"] .lyrics-sheet[data-state] { animation: none; }

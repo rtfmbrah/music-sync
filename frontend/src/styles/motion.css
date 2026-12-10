@@ -34,6 +34,5 @@
 .page-view { animation: page-in var(--duration-base) var(--ease-out); }
 @keyframes page-in { from { opacity: 0; } }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
-}
+/* Reduced motion, chosen in Settings → Appearance or taken from the system (lib/appearance.ts). */
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }

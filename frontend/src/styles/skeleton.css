@@ -17,4 +17,4 @@
 .loading-state .source-tile { gap: .625rem; }
 .source-summary > .skeleton { display: inline-block; width: 13rem; height: .75rem; vertical-align: middle; }
 .skeleton-lines { display: grid; gap: .875rem; padding-block: .75rem; }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+:root[data-motion="reduce"] .skeleton { animation: none; }

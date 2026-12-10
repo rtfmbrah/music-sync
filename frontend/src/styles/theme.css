@@ -108,12 +108,29 @@
   --hover: #00000008;
 }
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
-:root { --swatch-amber: #e8b54d; --swatch-sky: #7fb6ee; --swatch-teal: #5fc6bb; --swatch-pink: #ee9ad2; }
-:root[data-theme="light"] { --swatch-amber: #8a5a00; --swatch-sky: #1f5fa8; --swatch-teal: #0f6e66; --swatch-pink: #a33a7f; }
+:root {
+  --swatch-amber: #e8b54d; --swatch-coral: #f0957a; --swatch-pink: #ee9ad2; --swatch-violet: #b9a3f5;
+  --swatch-sky: #7fb6ee; --swatch-teal: #5fc6bb; --swatch-green: #8fd08a;
+}
+:root[data-theme="light"] {
+  --swatch-amber: #8a5a00; --swatch-coral: #a63d1f; --swatch-pink: #a33a7f; --swatch-violet: #5b3db8;
+  --swatch-sky: #1f5fa8; --swatch-teal: #0f6e66; --swatch-green: #2d6e27;
+}
+:root[data-accent="coral"] { --primary: var(--swatch-coral); --primary-foreground: #2b0f07; --ring: var(--swatch-coral); }
+:root[data-accent="pink"] { --primary: var(--swatch-pink); --primary-foreground: #2b0b22; --ring: var(--swatch-pink); }
+:root[data-accent="violet"] { --primary: var(--swatch-violet); --primary-foreground: #17102e; --ring: var(--swatch-violet); }
 :root[data-accent="sky"] { --primary: var(--swatch-sky); --primary-foreground: #0b1a2b; --ring: var(--swatch-sky); }
 :root[data-accent="teal"] { --primary: var(--swatch-teal); --primary-foreground: #06211e; --ring: var(--swatch-teal); }
-:root[data-accent="pink"] { --primary: var(--swatch-pink); --primary-foreground: #2b0b22; --ring: var(--swatch-pink); }
+:root[data-accent="green"] { --primary: var(--swatch-green); --primary-foreground: #0c2009; --ring: var(--swatch-green); }
 :root[data-theme="light"][data-accent] { --primary-foreground: #ffffff; }
+/* The owner's own colour; lib/appearance.ts works out its contrast for the theme. */
+:root[data-accent="custom"], :root[data-theme="light"][data-accent="custom"] {
+  --primary: var(--swatch-custom); --primary-foreground: var(--swatch-custom-foreground); --ring: var(--swatch-custom);
+}
+
+/* Text size scales the whole interface, since every size and space is set in rem. */
+:root[data-text="small"] { font-size: 93.75%; }
+:root[data-text="large"] { font-size: 112.5%; }
 
 @layer base {
   * { @apply border-border outline-ring/60; }

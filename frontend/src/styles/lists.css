@@ -27,9 +27,7 @@ a.record-title:hover { text-decoration: underline; }
 .asset-row[data-focus], .review-card[data-focus], .record-list > li[data-focus] { animation: focus-mark 2.4s var(--ease-out); scroll-margin-top: 1rem; }
 /* Without an end frame the mark fades back into the row's own background. */
 @keyframes focus-mark { 0%, 40% { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); } }
-@media (prefers-reduced-motion: reduce) {
-  .asset-row[data-focus], .review-card[data-focus], .record-list > li[data-focus] { animation: none; background: color-mix(in oklab, var(--primary) 10%, transparent); }
-}
+:root[data-motion="reduce"] :is(.asset-row, .review-card, .record-list > li)[data-focus] { animation: none; background: color-mix(in oklab, var(--primary) 10%, transparent); }
 
 /* Touch screens get 44px targets for row and tile actions that are not in fixed-height track rows. */
 @media (pointer: coarse) {

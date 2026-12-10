@@ -56,7 +56,7 @@
   .track-note { grid-template-columns: .375rem minmax(0, 1fr); row-gap: 0; padding-block: .25rem; }
   .track-note-detail { grid-column: 2; white-space: normal; }
 }
-@media (prefers-reduced-motion: reduce) { .track-note[data-outcome="running"] .track-note-dot { animation: none; } }
+:root[data-motion="reduce"] .track-note[data-outcome="running"] .track-note-dot { animation: none; }
 .job-progress { margin: .625rem 0 0 1.625rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .625rem; color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 
 /* Pause, resume and stop sit under a running job, in line with its text. */

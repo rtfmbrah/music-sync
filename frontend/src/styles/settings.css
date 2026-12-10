@@ -89,6 +89,7 @@ button.connection-item:focus-visible { outline: 2px solid var(--ring); outline-o
 .setting-label { padding: 0; font-weight: 500; }
 .setting-note { margin: 0; color: var(--muted-foreground); font-size: .85rem; }
 .setting-error { margin: 0; color: var(--destructive); font-size: .85rem; }
+.setting-stack { display: grid; gap: 1.25rem; margin-top: 1rem; }
 .number-settings { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: .75rem; }
 .number-setting { width: auto; }
 .number-field { display: flex; align-items: center; gap: .5rem; }
@@ -105,12 +106,39 @@ button.connection-item:focus-visible { outline: 2px solid var(--ring); outline-o
 .file-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .file-choice span { color: var(--muted-foreground); overflow-wrap: anywhere; }
 
-/* Appearance */
-.swatches { display: flex; flex-wrap: wrap; gap: .5rem; }
-.swatch { position: relative; display: inline-flex; align-items: center; gap: .5rem; height: 2.25rem; padding-inline: .625rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); font-weight: 500; }
-.swatch:has(input:checked) { border-color: var(--foreground); background: var(--accent); }
-.swatch:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
-.swatch[data-accent="amber"] .swatch-dot { background: var(--swatch-amber); }
+/* Appearance: one choice per line, its name on the left. Changes show at once. */
+.appearance { display: grid; gap: 1.5rem; margin-top: 1.25rem; }
+.appearance-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: start; gap: .5rem 1.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.appearance-row > .setting-label { padding-top: .375rem; }
+/* A legend cannot be a grid item, so the fieldset lays its label out by floating it. */
+fieldset.appearance-row { display: block; }
+fieldset.appearance-row > legend { float: left; width: 9rem; margin-inline-end: 1.5rem; padding-top: .375rem; }
+.appearance-control { display: grid; justify-items: start; gap: .5rem; }
+.accent-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; min-height: 2rem; }
+.accent-swatches { display: flex; flex-wrap: wrap; gap: .5rem; }
+.accent-swatch { position: relative; display: block; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px #0000002e; cursor: pointer; transition: box-shadow var(--duration-fast) var(--ease-out); }
+.accent-swatch:has(input:checked) { box-shadow: inset 0 0 0 1px #0000002e, 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+.accent-swatch:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 5px; }
+.accent-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.accent-swatch[data-accent="amber"] { --swatch: var(--swatch-amber); }
+.accent-swatch[data-accent="coral"] { --swatch: var(--swatch-coral); }
+.accent-swatch[data-accent="pink"] { --swatch: var(--swatch-pink); }
+.accent-swatch[data-accent="violet"] { --swatch: var(--swatch-violet); }
+.accent-swatch[data-accent="sky"] { --swatch: var(--swatch-sky); }
+.accent-swatch[data-accent="teal"] { --swatch: var(--swatch-teal); }
+.accent-swatch[data-accent="green"] { --swatch: var(--swatch-green); }
+/* The owner's own colour sits apart from the presets behind a gap and a dashed ring. */
+.accent-swatch[data-accent="custom"] { display: grid; place-items: center; margin-inline-start: .5rem; background: none; box-shadow: inset 0 0 0 1px var(--input); color: var(--muted-foreground); }
+.accent-swatch[data-accent="custom"]:not(:has(input:checked)) { border: 1px dashed var(--input); box-shadow: none; }
+.accent-swatch[data-accent="custom"]:has(input:checked) { background: var(--swatch); }
+.accent-swatch svg { pointer-events: none; }
+.accent-name { color: var(--muted-foreground); font-size: .85rem; }
+.accent-colour { display: inline-flex; align-items: center; gap: .5rem; height: 2rem; padding: 0 .625rem 0 .25rem; border: 1px solid var(--input); border-radius: var(--radius); font-size: .85rem; font-variant-numeric: tabular-nums; cursor: pointer; }
+.accent-colour:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.accent-colour input { width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: calc(var(--radius) - 2px); background: none; cursor: pointer; }
+.accent-colour input::-webkit-color-swatch-wrapper { padding: 0; }
+.accent-colour input::-webkit-color-swatch { border: 0; border-radius: calc(var(--radius) - 2px); }
+.accent-colour input::-moz-color-swatch { border: 0; border-radius: calc(var(--radius) - 2px); }
 .swatch[data-accent="sky"] .swatch-dot { background: var(--swatch-sky); }
 .swatch[data-accent="teal"] .swatch-dot { background: var(--swatch-teal); }
 .swatch[data-accent="pink"] .swatch-dot { background: var(--swatch-pink); }
@@ -121,6 +149,12 @@ button.connection-item:focus-visible { outline: 2px solid var(--ring); outline-o
   .duration-field { padding-inline: .75rem; }
   .duration-display { gap: .75rem; }
   .duration-digit { font-size: 1.75rem; }
+}
+
+@media (max-width: 560px) {
+  .appearance-row { grid-template-columns: minmax(0, 1fr); }
+  fieldset.appearance-row > legend { float: none; width: auto; margin-bottom: .5rem; padding-top: 0; }
+  .appearance-row > .setting-label { padding-top: 0; }
 }
 
 @media (max-width: 440px) {

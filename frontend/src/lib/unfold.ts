@@ -1,4 +1,5 @@
 import { nextTick, type Directive } from "vue"
+import { reducedMotion } from "./appearance"
 
 // The page's motion: the one curve and the disclosure duration of styles/theme.css.
 const easing = "cubic-bezier(.22, 1, .36, 1)"
@@ -6,7 +7,7 @@ const duration = 240
 
 /** Whether the stylesheet animates disclosures itself, through `::details-content`. */
 const native = () => typeof CSS !== "undefined" && CSS.supports("selector(::details-content)")
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+const still = reducedMotion
 
 interface Unfold { summary: HTMLElement; click: (event: MouseEvent) => void; running?: Animation }
 const bound = new WeakMap<HTMLDetailsElement, Unfold>()

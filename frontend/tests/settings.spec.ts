@@ -320,9 +320,10 @@ test("switches theme and accent and keeps them for the next visit", async ({ pag
   await mockApi(page)
   await page.goto("/#/settings/appearance")
   const root = page.locator("html")
+  const theme = page.getByRole("group", { name: "Theme" })
   await expect(root).toHaveAttribute("data-theme", "dark")
   await expect(root).toHaveClass(/dark/)
-  await page.getByRole("button", { name: "Light" }).click()
+  await theme.getByRole("button", { name: "Light" }).click()
   await page.getByRole("radio", { name: "Teal" }).check()
   await expect(root).toHaveAttribute("data-theme", "light")
   await expect(root).toHaveAttribute("data-accent", "teal")
@@ -331,18 +332,67 @@ test("switches theme and accent and keeps them for the next visit", async ({ pag
   await expect(root).toHaveAttribute("data-theme", "light")
   await expect(page.getByRole("radio", { name: "Teal" })).toBeChecked()
   // Every accent keeps AA contrast in both themes.
-  for (const theme of ["Light", "Dark"]) {
-    await page.getByRole("button", { name: theme }).click()
-    for (const accent of ["Amber", "Sky", "Teal", "Pink"]) {
+  for (const name of ["Light", "Dark"]) {
+    await theme.getByRole("button", { name }).click()
+    for (const accent of ["Amber", "Coral", "Pink", "Violet", "Sky", "Teal", "Green"]) {
       await page.getByRole("radio", { name: accent }).check()
-      expect(await axeViolations(page), `${theme} ${accent}`).toEqual([])
+      expect(await axeViolations(page), `${name} ${accent}`).toEqual([])
     }
   }
   await page.emulateMedia({ colorScheme: "light" })
-  await page.getByRole("button", { name: "System" }).click()
+  await theme.getByRole("button", { name: "System" }).click()
   await expect(root).toHaveAttribute("data-theme", "light")
   await page.emulateMedia({ colorScheme: "dark" })
   await expect(root).toHaveAttribute("data-theme", "dark")
+})
+
+test("takes a colour of the owner's own and keeps it readable in both themes", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/#/settings/appearance")
+  const root = page.locator("html")
+  await page.getByRole("radio", { name: "Your colour" }).check()
+  // A dark blue on the dark theme is lightened until it stands out from the page.
+  await page.getByLabel("Pick your colour").fill("#1a237e")
+  await expect(root).toHaveAttribute("data-accent", "custom")
+  const primary = () => root.evaluate(element => getComputedStyle(element).getPropertyValue("--primary").trim())
+  const dark = await primary()
+  expect(dark).not.toBe("#1a237e")
+  expect(await axeViolations(page)).toEqual([])
+  await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Light" }).click()
+  await expect.poll(primary).toBe("#1a237e")
+  expect(await axeViolations(page)).toEqual([])
+  // A pale yellow on the light theme is darkened instead.
+  await page.getByLabel("Pick your colour").fill("#fff59d")
+  await expect.poll(primary).not.toBe("#fff59d")
+  expect(await axeViolations(page)).toEqual([])
+  await page.reload()
+  await expect(page.getByRole("radio", { name: "Your colour" })).toBeChecked()
+  await expect(page.getByLabel("Pick your colour")).toHaveValue("#fff59d")
+})
+
+test("scales the text and reduces motion when asked, or when the system asks", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/#/settings/appearance")
+  const root = page.locator("html")
+  const size = () => root.evaluate(element => getComputedStyle(element).fontSize)
+  await expect.poll(size).toBe("16px")
+  await page.getByRole("group", { name: "Text size" }).getByRole("button", { name: "Large" }).click()
+  await expect.poll(size).toBe("18px")
+  await page.getByRole("group", { name: "Text size" }).getByRole("button", { name: "Small" }).click()
+  await expect.poll(size).toBe("15px")
+
+  const motion = page.getByRole("group", { name: "Motion" })
+  await expect(root).not.toHaveAttribute("data-motion")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(root).toHaveAttribute("data-motion", "reduce")
+  await motion.getByRole("button", { name: "Full" }).click()
+  await expect(root).not.toHaveAttribute("data-motion")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await motion.getByRole("button", { name: "Reduced" }).click()
+  await expect(root).toHaveAttribute("data-motion", "reduce")
+  await page.reload()
+  await expect(root).toHaveAttribute("data-motion", "reduce")
+  await expect(root).toHaveAttribute("data-text", "small")
 })
 
 test("splits settings into tabs, each at its own address", async ({ page }) => {
@@ -372,7 +422,7 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   await tabs.getByRole("link", { name: "Library" }).click()
   await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()
   await tabs.getByRole("link", { name: "Appearance" }).click()
-  await expect(page.getByText("Accent colour")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Accent colour" })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()
 })
@@ -386,4 +436,17 @@ test("fills the Navidrome form with what is stored", async ({ page }) => {
   await expect(section.getByLabel("Password", { exact: true })).toHaveAttribute("placeholder", "Stored")
   await expect(section.getByRole("button", { name: "Save changes" })).toBeDisabled()
   await expect(section.getByRole("button", { name: "Forget connection" })).toBeVisible()
+})
+
+test("switches what a sync looks up and writes, except what the environment sets", async ({ page }) => {
+  const writes = await mockApi(page, { envSet: ["lyrics"] })
+  await page.goto("/#/settings/library")
+  const lyrics = page.getByRole("switch", { name: "Lyrics from LRCLIB" })
+  await expect(lyrics).toBeDisabled()
+  await expect(lyrics).toHaveAccessibleDescription("Set by environment variables")
+  const files = page.getByRole("switch", { name: "Playlist files" })
+  await expect(files).toBeChecked()
+  await files.click()
+  await expect.poll(() => writes.at(-1)).toEqual({ options: { playlist_files: false } })
+  await expect(files).not.toBeChecked()
 })

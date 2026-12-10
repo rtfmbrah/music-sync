@@ -5,14 +5,24 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import FolderPicker from "@/components/FolderPicker.vue"
 import LoadingState from "@/components/LoadingState.vue"
 import PageNotice from "@/components/PageNotice.vue"
+import SwitchSetting from "@/components/SwitchSetting.vue"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { api } from "@/lib/api"
 import { isActive } from "@/lib/format"
+import { useOptions } from "@/lib/options"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
-// Settings → Library: where the library lives, and moving it to another folder.
+// Settings → Library: where the library lives, moving it to another folder, and what a sync
+// looks up and writes besides the audio.
 const { status, jobs, activeJob, report, refreshJobs } = useWorkspace()
+const { options, loadError: optionsError, load: loadOptions, save } = useOptions()
+type Lookup = "lyrics" | "deezer" | "playlist_files"
+const lookupErrors = ref<Partial<Record<Lookup, string>>>({})
+async function change(key: Lookup, value: boolean) {
+  lookupErrors.value = { ...lookupErrors.value, [key]: await save({ [key]: value }) }
+}
 const libraryPath = ref("")
 const libraryLoadError = ref("")
 // One field shows the current folder and takes the new one; Move is offered once they differ.
@@ -74,6 +84,26 @@ onMounted(loadLibrary)
         <p v-if="activeJob && libraryChanged" class="busy-hint">{{ m.waitForJob }}</p>
       </div>
     </form>
+  </section>
+  <section class="settings-section" aria-labelledby="lookups-title">
+    <h2 id="lookups-title" class="section-title">{{ m.syncAdds }}</h2>
+    <div v-if="options" class="setting-stack">
+      <SwitchSetting id="lookup-lyrics" :label="m.lyricsLookup" :description="m.lyricsLookupNote" :setting="options.library.lyrics"
+        :error="lookupErrors.lyrics" @change="value => change('lyrics', value)" />
+      <SwitchSetting id="lookup-deezer" :label="m.deezerLookup" :description="m.deezerLookupNote" :setting="options.library.deezer"
+        :error="lookupErrors.deezer" @change="value => change('deezer', value)" />
+      <SwitchSetting id="playlist-files" :label="m.playlistFiles" :description="m.playlistFilesNote" :setting="options.library.playlist_files"
+        :error="lookupErrors.playlist_files" @change="value => change('playlist_files', value)" />
+    </div>
+    <PageNotice v-else-if="optionsError" tone="error">{{ optionsError }}
+      <template #action><Button variant="outline" size="sm" @click="loadOptions">{{ m.retry }}</Button></template>
+    </PageNotice>
+    <div v-else class="setting-stack" aria-hidden="true">
+      <div v-for="index in 3" :key="index" class="setting-row">
+        <div class="setting-text"><Skeleton class="skeleton-line w-40" /><Skeleton class="skeleton-meta mt-1 w-64 max-w-full" /></div>
+        <Skeleton class="h-5 w-9 rounded-full" />
+      </div>
+    </div>
   </section>
   <ConfirmDialog v-model:open="moveOpen" :title="m.moveLibraryTitle"
     :description="m.moveLibraryDescription(newLibraryPath.trim(), status?.tracks ?? 0)"

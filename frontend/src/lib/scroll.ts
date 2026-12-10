@@ -1,4 +1,5 @@
 import { nextTick, reactive, watch, type Ref } from "vue"
+import { reducedMotion } from "./appearance"
 
 type Scroller = Window | HTMLElement
 const running = new WeakMap<Scroller, () => void>()
@@ -11,7 +12,7 @@ export function glide(target: Scroller, top: number) {
   running.get(target)?.()
   const start = position(target)
   const distance = top - start
-  if (Math.abs(distance) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (Math.abs(distance) < 2 || reducedMotion()) {
     target.scrollTo({ top })
     return
   }

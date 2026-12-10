@@ -2,6 +2,7 @@
 import { Check, RotateCw, X } from "@lucide/vue"
 import PlatformMark from "@/components/PlatformMark.vue"
 import { Button } from "@/components/ui/button"
+import { reducedMotion } from "@/lib/appearance"
 import { m } from "@/lib/i18n"
 
 /**
@@ -19,7 +20,7 @@ const emit = defineEmits<{ refresh: [] }>()
 
 function open(id: string) {
   const section = document.getElementById(id)
-  section?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })
+  section?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" })
   section?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true })
 }
 </script>
