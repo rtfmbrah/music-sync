@@ -248,6 +248,32 @@ a.record-title:hover { text-decoration: underline; }
 .job-step-summary { color: var(--muted-foreground); line-height: 1.45; overflow-wrap: anywhere; }
 .job-step-time { display: grid; justify-items: end; align-content: start; color: var(--muted-foreground); font-size: var(--text-meta); line-height: 1.375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .job-step-time span { line-height: 1.2; }
+/* Tracks of a step: a short scroll box. Its edges fade where more lines lie beyond them. */
+@property --fade-above { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-below { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.track-notes { max-height: 17.5rem; margin: .375rem 0 0; padding: 0 .25rem 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-size: .875rem; line-height: 1.35;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+  transition: --fade-above var(--duration-base) var(--ease-out), --fade-below var(--duration-base) var(--ease-out); }
+.track-notes[data-more-above] { --fade-above: 2.5rem; }
+.track-notes[data-more-below] { --fade-below: 2.5rem; }
+.track-notes:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
+.track-note { display: grid; grid-template-columns: .375rem minmax(0, 1fr) auto; align-items: center; gap: .625rem; min-height: 1.875rem; }
+.track-note-dot { width: .375rem; height: .375rem; border-radius: 999px; background: var(--muted-foreground); }
+.track-note[data-outcome="done"] .track-note-dot { background: var(--success); }
+.track-note[data-outcome="problem"] .track-note-dot { background: var(--destructive); }
+.track-note[data-outcome="waiting"] .track-note-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.track-note[data-outcome="none"] .track-note-dot { opacity: .45; }
+.track-note[data-outcome="running"] .track-note-dot { background: var(--primary); animation: note-pulse 1.2s var(--ease-in-out) infinite alternate; }
+@keyframes note-pulse { from { opacity: 1; } to { opacity: .35; } }
+.track-note-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track-note-artist { margin-inline-start: .5rem; color: var(--muted-foreground); }
+.track-note-detail { color: var(--muted-foreground); font-size: var(--text-meta); white-space: nowrap; }
+.track-note[data-outcome="problem"] .track-note-detail { color: var(--destructive); }
+@media (max-width: 440px) {
+  .track-note { grid-template-columns: .375rem minmax(0, 1fr); row-gap: 0; padding-block: .25rem; }
+  .track-note-detail { grid-column: 2; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .track-note[data-outcome="running"] .track-note-dot { animation: none; } }
 .job-message { margin: .375rem 0 0 1.625rem; color: var(--muted-foreground); line-height: 1.5; overflow-wrap: anywhere; }
 .job-progress { margin: .625rem 0 0 1.625rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .625rem; color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 

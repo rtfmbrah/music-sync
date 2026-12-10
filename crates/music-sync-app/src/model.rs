@@ -273,9 +273,55 @@ pub struct Step {
     pub started_at: String,
     #[serde(default)]
     pub finished_at: Option<String>,
+    /// What happened to single tracks during the step, oldest first. Only the latest jobs
+    /// keep them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackNote>,
+}
+
+/// What happened to one track during a step, for the activity view.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TrackNote {
+    pub track_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// "running", "done", "none", "problem" or "waiting".
+    pub outcome: String,
+    /// What happened, in a few words.
+    pub detail: String,
 }
 
 impl Job {
+    /// The most track notes one step keeps; older ones give way.
+    pub const TRACK_NOTES: usize = 500;
+
+    /// Records what happened to a track in the running step. A note on the same track in
+    /// that step is replaced, so a download in progress becomes its result.
+    pub fn note_track(&mut self, note: TrackNote) {
+        let Some(step) = self
+            .steps
+            .last_mut()
+            .filter(|step| step.finished_at.is_none())
+        else {
+            return;
+        };
+        if let Some(earlier) = step
+            .tracks
+            .iter_mut()
+            .rev()
+            .find(|earlier| earlier.track_id == note.track_id)
+        {
+            *earlier = note;
+            return;
+        }
+        if step.tracks.len() >= Self::TRACK_NOTES {
+            step.tracks.remove(0);
+        }
+        step.tracks.push(note);
+    }
+
     /// Starts the next step; one still running is closed as done.
     pub fn begin_step(&mut self, kind: &str, source_id: Option<u64>) {
         self.end_step("done", "");
@@ -286,6 +332,7 @@ impl Job {
             summary: String::new(),
             started_at: crate::stamp(),
             finished_at: None,
+            tracks: Vec::new(),
         });
     }
 

@@ -76,6 +76,14 @@ impl App {
         if state.jobs.len() >= 100 {
             state.jobs.drain(..=(state.jobs.len() - 100));
         }
+        // Track notes make a job large; the activity view shows them for recent jobs only.
+        let older = state.jobs.len().saturating_sub(4);
+        for step in state.jobs[..older]
+            .iter_mut()
+            .flat_map(|job| &mut job.steps)
+        {
+            step.tracks = Vec::new();
+        }
         let job = Job {
             id: state.allocate(),
             kind,
@@ -177,6 +185,20 @@ impl App {
         // The change is saved; a playlist file that cannot be written is retried later.
         self.refresh_playlist_files(&mut state);
         Ok(item)
+    }
+
+    /// Like [`App::progress`], at most once a second, for steps that note many tracks.
+    pub(crate) fn progress_now_and_then(
+        &self,
+        state: &mut State,
+        job: &Job,
+        last: &mut Instant,
+    ) -> Result<()> {
+        if last.elapsed() < Duration::from_secs(1) {
+            return Ok(());
+        }
+        *last = Instant::now();
+        self.progress(state, job)
     }
 
     pub(crate) fn progress(&self, state: &mut State, job: &Job) -> Result<()> {

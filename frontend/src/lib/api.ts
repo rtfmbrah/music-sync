@@ -99,6 +99,17 @@ export interface JobStep {
   summary: string
   started_at: string
   finished_at?: string | null
+  /** What happened to single tracks, oldest first; only recent jobs keep them. */
+  tracks?: TrackNote[]
+}
+
+/** What happened to one track during a step. */
+export interface TrackNote {
+  track_id: string
+  artist?: string | null
+  title?: string | null
+  outcome: "running" | "done" | "none" | "problem" | "waiting" | string
+  detail: string
 }
 
 export interface PlaylistImport {

@@ -687,6 +687,37 @@ test("opens a finished job into its steps from start to end", async ({ page }) =
   await expect(steps).toBeHidden()
 })
 
+test("lists what happened to each track and follows a running step until the owner scrolls back", async ({ page }) => {
+  await mockApi(page)
+  const note = (index: number, outcome = "done") => ({ track_id: `T${index}`, title: `Track ${index}`, artist: "Example Artist",
+    outcome, detail: outcome === "running" ? "Downloading" : "Added to the library" })
+  let count = 20
+  const job = () => ({ id: 8, kind: "sync", status: "running", phase: "sync", message: `Abendmix: track ${count} of 400`, current: 0, total: 1,
+    started_at: "2026-12-10T09:00:00Z", steps: [{ kind: "source", source_id: 1, outcome: "running", summary: "", started_at: "2026-12-10T09:00:00Z",
+      tracks: [...Array.from({ length: count - 1 }, (_, index) => note(index + 1)), note(count, "running")] }] })
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job()] }))
+  await page.goto("/#/jobs")
+  const box = page.getByRole("list", { name: "20 tracks in this step" })
+  await expect(box.getByRole("listitem").last()).toContainText("Track 20Example ArtistDownloading")
+  const gap = () => page.locator(".track-notes").evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)
+  await expect.poll(gap).toBeLessThan(3)
+  await expect(box).toHaveAttribute("data-more-above", "true")
+  await expect(box).not.toHaveAttribute("data-more-below")
+
+  count = 30
+  await expect(page.getByRole("list", { name: "30 tracks in this step" })).toBeVisible({ timeout: 5000 })
+  const notes = page.locator(".track-notes")
+  await expect.poll(gap).toBeLessThan(3)
+
+  // Once the owner scrolls back, new lines no longer move the box.
+  await notes.evaluate(element => { element.scrollTop = 0 })
+  await expect(notes).not.toHaveAttribute("data-more-above")
+  count = 40
+  await expect(page.getByRole("list", { name: "40 tracks in this step" })).toBeVisible({ timeout: 5000 })
+  expect(await notes.evaluate(element => element.scrollTop)).toBe(0)
+  await expect(notes).toHaveAttribute("data-more-below", "true")
+})
+
 test("keeps a long artist list on one line in the player", async ({ page }) => {
   const artist = Array.from({ length: 12 }, (_, index) => `Guest Artist ${index + 1}`).join(", ")
   await mockApi(page, { artist })

@@ -1,9 +1,10 @@
 //! Release details, lyrics and covers added after the files are in place.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
 
 use music_sync_core::is_single;
 
+use super::track_note;
 use crate::{
     App,
     model::{Artwork, Asset, Job, Recording, ReleaseInfo, State},
@@ -52,6 +53,7 @@ impl App {
         self.progress(state, job)?;
         let now = crate::epoch();
         let (mut moved, mut genres, mut interrupted) = (0, 0, false);
+        let mut shown = Instant::now();
         for id in due {
             let Some(asset) = state.assets.get(&id) else {
                 continue;
@@ -71,11 +73,33 @@ impl App {
                 continue;
             };
             let Some((album, genre)) = self.apply_release(asset, found, now) else {
+                job.note_track(track_note(
+                    state,
+                    None,
+                    &id,
+                    "problem",
+                    "The tags could not be written",
+                ));
                 continue;
             };
             moved += usize::from(album);
             genres += usize::from(genre);
             asset.release_rule = Asset::RELEASE_RULE;
+            let release = |value: &Option<String>| value.as_deref().unwrap_or("").to_owned();
+            let detail = match (album, genre) {
+                (true, true) => Some(format!(
+                    "Moved to {}, genre {}",
+                    release(&asset.metadata.album),
+                    release(&asset.metadata.genre)
+                )),
+                (true, false) => Some(format!("Moved to {}", release(&asset.metadata.album))),
+                (false, true) => Some(format!("Genre {}", release(&asset.metadata.genre))),
+                (false, false) => None,
+            };
+            if let Some(detail) = detail {
+                job.note_track(track_note(state, None, &id, "done", &detail));
+                self.progress_now_and_then(state, job, &mut shown)?;
+            }
         }
         let summary = format!(
             "{} moved to their album, {} added",
@@ -151,23 +175,7 @@ impl App {
             return Ok(());
         }
         let now = crate::epoch();
-        let due: Vec<_> = state
-            .assets
-            .values()
-            .filter(|asset| {
-                asset.metadata.lyrics.is_none()
-                    && asset
-                        .edits
-                        .as_ref()
-                        .is_none_or(|edit| edit.lyrics.is_none())
-                    && asset
-                        .lyrics_checked
-                        .is_none_or(|checked| now.saturating_sub(checked) >= Asset::LYRICS_RECHECK)
-                    && self.media.present(&asset.path)
-            })
-            .take(ARTWORK_PER_RUN)
-            .map(|asset| asset.id.clone())
-            .collect();
+        let due = self.lyrics_due(state, now);
         if due.is_empty() {
             return Ok(());
         }
@@ -180,6 +188,7 @@ impl App {
         self.progress(state, job)?;
         let (mut found, mut interrupted) = (0, false);
         let checked = due.len();
+        let mut shown = Instant::now();
         let tags_of = |asset: &Asset| {
             let mut tags = asset.metadata.clone();
             if let Some(edit) = &asset.edits {
@@ -205,6 +214,13 @@ impl App {
                 }
                 Err(_) => {
                     asset.retry_lyrics(now);
+                    job.note_track(track_note(
+                        state,
+                        None,
+                        &id,
+                        "waiting",
+                        "Lookup failed, tried again later",
+                    ));
                     continue;
                 }
             };
@@ -214,28 +230,33 @@ impl App {
                 asset.lyrics_checked = Some(now);
                 continue;
             }
-            if let Some(lyrics) = lyrics {
+            let (outcome, detail) = if let Some(lyrics) = lyrics {
                 tags.lyrics = Some(lyrics.clone());
-                if self.media.retag(&asset.path, &id, &tags).is_err() {
+                if self.media.retag(&asset.path, &id, &tags).is_ok() {
+                    asset.metadata.lyrics = Some(lyrics);
+                    asset.lyrics_checked = Some(now);
+                    found += 1;
+                    ("done", "Lyrics added")
+                } else {
                     asset.retry_lyrics(now);
-                    continue;
+                    ("problem", "The lyrics could not be written")
                 }
-                asset.metadata.lyrics = Some(lyrics);
-                found += 1;
-            }
-            asset.lyrics_checked = Some(now);
+            } else {
+                asset.lyrics_checked = Some(now);
+                ("none", "No lyrics found")
+            };
+            job.note_track(track_note(state, None, &id, outcome, detail));
+            self.progress_now_and_then(state, job, &mut shown)?;
         }
-        job.message = if interrupted {
-            format!(
-                "Lyrics: found for {}; LRCLIB asked to wait",
-                crate::count(found, "track", "tracks")
-            )
+        let waiting = if interrupted {
+            "; LRCLIB asked to wait"
         } else {
-            format!(
-                "Lyrics: found for {}",
-                crate::count(found, "track", "tracks")
-            )
+            ""
         };
+        job.message = format!(
+            "Lyrics: found for {}{waiting}",
+            crate::count(found, "track", "tracks")
+        );
         let summary = format!(
             "Found for {found} of {}",
             crate::count(checked, "track", "tracks")
@@ -247,6 +268,27 @@ impl App {
         }
         self.progress(state, job)?;
         self.store.save(state)
+    }
+
+    /// The tracks a run asks lyrics for: those without any, not asked recently.
+    fn lyrics_due(&self, state: &State, now: u64) -> Vec<String> {
+        state
+            .assets
+            .values()
+            .filter(|asset| {
+                asset.metadata.lyrics.is_none()
+                    && asset
+                        .edits
+                        .as_ref()
+                        .is_none_or(|edit| edit.lyrics.is_none())
+                    && asset
+                        .lyrics_checked
+                        .is_none_or(|checked| now.saturating_sub(checked) >= Asset::LYRICS_RECHECK)
+                    && self.media.present(&asset.path)
+            })
+            .take(ARTWORK_PER_RUN)
+            .map(|asset| asset.id.clone())
+            .collect()
     }
 
     /// Gives library tracks whose cover was never looked up one. A run handles a bounded
@@ -284,6 +326,7 @@ impl App {
         job.begin_step("artwork", None);
         self.progress(state, job)?;
         let mut found = BTreeMap::<&str, usize>::new();
+        let mut shown = Instant::now();
         for id in due {
             self.let_changes_in(state)?;
             let Some(asset) = state.assets.get_mut(&id) else {
@@ -318,6 +361,17 @@ impl App {
                     None => "retry later",
                 })
                 .or_default() += 1;
+            let (outcome, detail) = match origin {
+                Some(Artwork::Existing) => ("done", "Kept the file's cover"),
+                Some(Artwork::Youtube) => ("done", "Cover from YouTube Music"),
+                Some(Artwork::Deezer) => ("done", "Cover from Deezer"),
+                Some(Artwork::Thumbnail) => ("done", "Video thumbnail as cover"),
+                Some(Artwork::Own) => ("done", "Kept your cover"),
+                Some(Artwork::Missing) => ("none", "No cover found"),
+                None => ("waiting", "Lookup failed, tried again later"),
+            };
+            job.note_track(track_note(state, None, &id, outcome, detail));
+            self.progress_now_and_then(state, job, &mut shown)?;
         }
         let summary = found
             .iter()

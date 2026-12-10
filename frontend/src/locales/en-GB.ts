@@ -203,6 +203,7 @@ export const enGB = {
   viewActivity: "View activity",
   jobStarted: "Started",
   jobSteps: "Steps",
+  trackNotes: (count: number) => `${trackCount(count)} in this step`,
   stepReleases: "Albums and genres",
   stepArtwork: "Covers",
   stepLyrics: "Lyrics",

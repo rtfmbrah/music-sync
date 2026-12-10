@@ -7,7 +7,7 @@ use crate::{
     locks::adopt_owner_changes,
     model::{
         Asset, CandidateStatus, Continuation, Job, JobKind, ListedDetails, Source, State,
-        UnavailableTrack,
+        TrackNote, UnavailableTrack,
     },
     ports::{Error, Result},
     stamp,
@@ -319,36 +319,90 @@ impl App {
             if !video_id(&entry.track_id) || !visited.insert(&entry.track_id) {
                 continue;
             }
+            let note = |state: &State, outcome: &str, detail: &str| {
+                track_note(state, Some(source), &entry.track_id, outcome, detail)
+            };
             if waits_for_check(state, source.id, &entry.track_id) {
                 unresolved = true;
+                job.note_track(note(state, "waiting", "Unavailable, checked again later"));
                 continue;
             }
             let position = format!("{}: track {} of {count}", source.display_name(), index + 1);
-            if asset_for(state, &entry.track_id).is_none() {
+            let missing = asset_for(state, &entry.track_id).is_none();
+            if missing {
                 job.message.clone_from(&position);
+                job.note_track(note(state, "running", "Downloading"));
                 self.progress(state, job)?;
             }
             let title = source.listed_titles.get(&entry.track_id);
             match self.ensure_asset(state, &entry.track_id, title.map(String::as_str)) {
                 Ok(()) => {
                     state.unavailable_tracks.remove(&entry.track_id);
+                    if missing {
+                        job.note_track(if asset_for(state, &entry.track_id).is_some() {
+                            note(state, "done", "Added to the library")
+                        } else {
+                            note(state, "waiting", "A replacement waits for review")
+                        });
+                        self.progress(state, job)?;
+                    }
                 }
                 Err(Error::Unavailable) => {
                     unresolved = true;
                     mark_unavailable(state, source.id, &entry.track_id);
                     job.message = format!("{position} is unavailable");
+                    job.note_track(note(state, "problem", "Unavailable on YouTube"));
                     self.progress(state, job)?;
                 }
                 Err(error) => {
-                    if error.pauses_sync() {
+                    let outcome = if error.pauses_sync() {
                         state.resume_occurrences.insert(source.id, entry.id.clone());
                         self.store.save(state)?;
-                    }
+                        "waiting"
+                    } else {
+                        "problem"
+                    };
+                    job.note_track(note(state, outcome, &error.to_string()));
                     return Err(error);
                 }
             }
         }
         Ok(unresolved)
+    }
+}
+
+/// A note on what happened to a track, named by its library tags or else by what the
+/// playlist lists.
+pub(crate) fn track_note(
+    state: &State,
+    source: Option<&Source>,
+    track_id: &str,
+    outcome: &str,
+    detail: &str,
+) -> TrackNote {
+    let (artist, title) = if let Some(asset) = asset_for(state, track_id) {
+        let mut tags = asset.metadata.clone();
+        if let Some(edit) = &asset.edits {
+            edit.apply(&mut tags);
+        }
+        (tags.artist, Some(tags.title))
+    } else {
+        let listed = |source: &Source| {
+            let channel = source
+                .listed_details
+                .get(track_id)
+                .and_then(|details| details.channel.as_deref())
+                .map(|channel| channel.trim_end_matches(" - Topic").to_owned());
+            (channel, source.listed_titles.get(track_id).cloned())
+        };
+        source.map(listed).unwrap_or_default()
+    };
+    TrackNote {
+        track_id: track_id.to_owned(),
+        artist,
+        title,
+        outcome: outcome.into(),
+        detail: detail.into(),
     }
 }
 

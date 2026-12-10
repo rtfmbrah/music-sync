@@ -2,13 +2,14 @@
 import { m } from "@/lib/i18n"
 import { computed } from "vue"
 import { Activity, Check, Circle, Clock3, TriangleAlert } from "@lucide/vue"
-import type { Job, JobStep, Source } from "@/lib/api"
+import TrackNotes from "@/components/TrackNotes.vue"
+import type { Job, JobStep, Source, TrackNote } from "@/lib/api"
 import { formatClock, formatDuration, isActive, isProblem, jobLabel, sourceName } from "@/lib/format"
 
 const props = defineProps<{ job: Job; sources: Source[] }>()
 
 type State = "start" | "active" | "done" | "problem" | "waiting"
-interface Row { key: string; state: State; label: string; summary?: string; time?: string; took?: string }
+interface Row { key: string; state: State; label: string; summary?: string; time?: string; took?: string; notes?: TrackNote[]; live?: boolean }
 
 function stepLabel(step: JobStep) {
   if (step.kind === "source") {
@@ -39,6 +40,8 @@ const rows = computed<Row[]>(() => {
       summary: stopped ? m.stepStopped : step.outcome === "running" ? job.message ?? undefined : step.summary || undefined,
       time: formatClock(step.started_at),
       took: step.finished_at ? formatDuration(step.started_at, step.finished_at) : undefined,
+      notes: step.tracks?.length ? step.tracks : undefined,
+      live: state === "active",
     })
   }
   if (!isActive(job) && job.completed_at != null) {
@@ -67,6 +70,7 @@ const rows = computed<Row[]>(() => {
       <div class="job-step-text">
         <span class="job-step-label">{{ row.label }}</span>
         <span v-if="row.summary" class="job-step-summary">{{ row.summary }}</span>
+        <TrackNotes v-if="row.notes" :notes="row.notes" :live="!!row.live" />
       </div>
       <span class="job-step-time">
         <time v-if="row.time">{{ row.time }}</time>
