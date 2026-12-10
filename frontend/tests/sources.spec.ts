@@ -124,6 +124,6 @@ test("opens imported playlists without offering a YouTube URL edit", async ({ pa
   await expect(page.getByRole("button", { name: "Remove source" })).toBeVisible()
   await openTracks(page)
   // Unchanged, it shows as one list.
-  await expect(page.getByText("Matches the imported playlist")).toBeVisible()
+  await expect(page.locator(".playlist-diff[data-single]")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Imported playlist" })).toHaveCount(0)
 })

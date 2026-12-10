@@ -73,7 +73,7 @@ impl App {
             if matches!(earlier.status.as_str(), "running" | "paused") {
                 earlier.status = "interrupted".into();
                 earlier.completed_at = Some(stamp());
-                earlier.message = "The process stopped during this job.".into();
+                earlier.message = "The process stopped during this job".into();
             }
         }
         if state.jobs.len() >= 100 {

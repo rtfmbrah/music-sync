@@ -5,6 +5,7 @@
 .source-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .source-form-actions > .source-remove { margin-inline-end: auto; color: var(--destructive); }
 .source-form-actions > .source-remove:hover { background: color-mix(in oklab, var(--destructive) 12%, transparent); color: var(--destructive); }
+.section-state:empty { display: none; }
 .section-state { margin-inline-end: .25rem; color: var(--muted-foreground); font-size: var(--text-meta); }
 
 /* The playlist cover is also the button that changes it; on touch screens its mark stays. */

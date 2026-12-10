@@ -2,6 +2,8 @@
 .job-details { padding: .875rem; }
 /* The title, the time and any link share the first line's baseline. */
 .job-line { display: flex; gap: .625rem; align-items: baseline; }
+/* The title and its status take the room the time leaves, so a long status wraps beside the icon. */
+.job-line > p { flex: 1 1 0; }
 .job-icon { flex: none; align-self: flex-start; margin-top: .2rem; color: var(--muted-foreground); }
 .job-status { display: block; font-size: var(--text-meta); }
 .job-icon[data-state="active"] { color: var(--primary); }
@@ -55,7 +57,6 @@
   .track-note-detail { grid-column: 2; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .track-note[data-outcome="running"] .track-note-dot { animation: none; } }
-.job-message { margin: .375rem 0 0 1.625rem; color: var(--muted-foreground); line-height: 1.5; overflow-wrap: anywhere; }
 .job-progress { margin: .625rem 0 0 1.625rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .625rem; color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 
 /* Pause, resume and stop sit under a running job, in line with its text. */

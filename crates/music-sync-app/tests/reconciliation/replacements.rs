@@ -303,7 +303,7 @@ fn unavailable_tracks_are_rechecked_on_a_widening_interval_and_junk_suggestions_
     let job = app.sync(Some(id)).unwrap();
     assert!(pending(&app).is_empty());
     assert_eq!(job.status, "unavailable");
-    assert_eq!(job.message, "Sync complete; unavailable tracks in 1 source");
+    assert_eq!(job.message, "Sync complete; some tracks are unavailable");
 }
 
 #[test]

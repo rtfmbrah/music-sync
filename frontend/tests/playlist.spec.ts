@@ -15,7 +15,7 @@ test("edits one effective playlist while preserving the original in the UI", asy
   await page.getByLabel("YouTube track").fill("https://youtu.be/CCCCCCC0003")
   await page.locator("form").filter({ has: page.getByLabel("YouTube track") }).getByRole("button", { name: "Add" }).click()
   await page.getByRole("button", { name: "Save playlist" }).click()
-  await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
+  await expect(page.getByText("Playlist saved", { exact: true })).toBeVisible()
   expect(writes).toContainEqual({ revision: "before", entries: [{ id: "source-b", track_id: "BBBBBBB0002" }, { track_id: "CCCCCCC0003" }] })
   await expect(page.getByRole("region", { name: "YouTube original" }).getByText("Morning Cut")).toBeVisible()
 
@@ -100,7 +100,7 @@ test("compares the playlists with lines for moved tracks and folds what did not 
 
   await shared.getByRole("button", { name: "Remove Track 12" }).click()
   await page.getByRole("button", { name: "Save playlist" }).click()
-  await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
+  await expect(page.getByText("Playlist saved", { exact: true })).toBeVisible()
   expect(writes.at(-1)).toEqual({ revision: "before", entries: [10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map(n => ({ id: `long-${n}`, track_id: longList[n - 1].track_id })) })
   // The saved playlist folds Tracks 3 to 7 away between the edges of its changes.
   const fold = shared.getByRole("button", { name: "Show 5 unchanged tracks" })
@@ -229,7 +229,7 @@ test("adds several library tracks at once from a picker that searches as soon as
   await expect(page.getByText("Track added at the end")).toBeVisible()
   await expect(page.getByTestId("effective-tracks").locator(".track-row")).toHaveCount(3)
   await page.getByRole("button", { name: "Save playlist" }).click()
-  await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
+  await expect(page.getByText("Playlist saved", { exact: true })).toBeVisible()
   expect(writes.at(-1)).toEqual({ revision: "before", entries: [
     { id: "source-a", track_id: "AAAAAAA0001" }, { id: "source-b", track_id: "BBBBBBB0002" }, { track_id: "AAAAAAA0001" }] })
 })

@@ -4,7 +4,7 @@ import { computed } from "vue"
 import { Activity, Check, Circle, Clock3, TriangleAlert } from "@lucide/vue"
 import TrackNotes from "@/components/TrackNotes.vue"
 import type { Job, JobStep, Source, TrackNote } from "@/lib/api"
-import { formatClock, formatDuration, isActive, isProblem, jobLabel, sourceName } from "@/lib/format"
+import { formatClock, formatDuration, isActive, isProblem, sourceName } from "@/lib/format"
 
 const props = defineProps<{ job: Job; sources: Source[] }>()
 
@@ -37,7 +37,8 @@ const rows = computed<Row[]>(() => {
       key: `step-${index}`,
       state,
       label: stepLabel(step),
-      summary: stopped ? m.stepStopped : step.outcome === "running" ? job.message ?? undefined : step.summary || undefined,
+      // A running step's progress is the job's own line above the route, so it is not repeated here.
+      summary: stopped ? m.stepStopped : step.outcome === "running" ? undefined : step.summary || undefined,
       time: formatClock(step.started_at),
       took: step.finished_at ? formatDuration(step.started_at, step.finished_at) : undefined,
       notes: step.tracks?.length ? step.tracks : undefined,
@@ -48,7 +49,8 @@ const rows = computed<Row[]>(() => {
     rows.push({
       key: "end",
       state: isProblem(job) ? "problem" : ["cooldown", "skipped"].includes(job.status) ? "waiting" : "done",
-      label: jobLabel(job.status),
+      // The header already says how it ended; the route only marks where it did.
+      label: job.status === "stopped" ? m.jobStopped : job.status === "cooldown" ? m.jobPaused : m.jobFinished,
       time: formatClock(job.completed_at),
       took: job.started_at != null ? formatDuration(job.started_at, job.completed_at) : undefined,
     })

@@ -40,7 +40,6 @@ const local = computed(() => source.value?.kind === "local")
 // A single track has no playlist to edit; its page holds the settings alone.
 const single = computed(() => source.value?.kind === "track")
 const coverBusy = ref(false)
-const playlistState = computed(() => dirty.value ? m.unsavedChanges : playlist.value?.has_overlay ? m.savedChanges : local.value ? m.matchesImport : m.matchesYoutube)
 const titles = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.title])))
 const covers = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.cover_url])))
 const dirty = computed(() => playlist.value !== undefined && (
@@ -257,7 +256,7 @@ async function confirmRemote() {
 
     <CollapsibleSection :title="m.tracks" :count="draft.length" storage-key="source-tracks" :initially-open="false" lazy>
       <template #actions>
-        <p class="section-state" role="status">{{ playlistState }}</p>
+        <p class="section-state" role="status">{{ dirty ? m.unsavedChanges : "" }}</p>
         <Button variant="ghost" size="icon" :disabled="saving || loading" :aria-label="m.refreshPlaylist" :title="m.refreshPlaylist"
           @click="refreshPlaylist"><RotateCw aria-hidden="true" /></Button>
         <Button variant="outline" class="narrow-icon" :disabled="saving || stale || !playlist.has_overlay" :title="m.resetChanges" @click="resetOpen = true"><RotateCcw aria-hidden="true" /> <span class="narrow-label">{{ m.resetChanges }}</span></Button>

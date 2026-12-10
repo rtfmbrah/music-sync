@@ -50,9 +50,11 @@ test("opens a finished job into its steps from start to end", async ({ page }) =
   const entry = page.locator("details.job-entry").first()
   const steps = entry.getByRole("list", { name: "Steps" })
   await expect(steps).toBeHidden()
+  // How the job ended is said once, under its title; the route only marks where it ended.
+  await expect(entry.locator(".job-status")).toHaveText("Sync complete")
   await entry.locator("summary").click()
   await expect(steps.getByRole("listitem")).toHaveText([
-    /^Started/, /^Abendmix\s*2 new tracks/, /^Albums and genres\s*0 track\(s\) moved/, /^Lyrics\s*Found for 46 of 100 track\(s\); LRCLIB asked to wait/, /^Complete.*3 min 23 s$/,
+    /^Started/, /^Abendmix\s*2 new tracks/, /^Albums and genres\s*0 track\(s\) moved/, /^Lyrics\s*Found for 46 of 100 track\(s\); LRCLIB asked to wait/, /^Finished.*3 min 23 s$/,
   ])
   await expect(steps.getByRole("listitem").nth(3)).toHaveAttribute("data-state", "waiting")
   await entry.locator("summary").press("Enter")
@@ -69,6 +71,11 @@ test("lists what happened to each track and follows a running step until the own
       tracks: [...Array.from({ length: count - 1 }, (_, index) => note(index + 1)), note(count, "running")] }] })
   await page.route("**/api/jobs", route => route.fulfill({ json: [job()] }))
   await page.goto("/#/jobs")
+  // What the job is doing shows once, under its title, and not again in its running step.
+  const entry = page.locator("details.job-entry").first()
+  await expect(entry.locator(".job-status")).toHaveText("Abendmix: track 20 of 400")
+  await expect(entry.locator(".job-step-summary")).toHaveCount(0)
+  await expect(entry.getByRole("progressbar")).toHaveCount(0)
   const box = page.getByRole("list", { name: "20 tracks in this step" })
   await expect(box.getByRole("listitem").last()).toContainText("Track 20Example ArtistDownloading")
   const gap = () => page.locator(".track-notes").evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)

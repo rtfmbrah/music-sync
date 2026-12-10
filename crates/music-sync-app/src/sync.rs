@@ -212,7 +212,7 @@ impl App {
             if source_id.is_none() {
                 state.round_done.clear();
             }
-            let (status, message) = run_summary(state, failures);
+            let (status, message) = run_summary(state, failures, source_id.is_none());
             job.status = status.into();
             job.message = message;
             return;
@@ -530,9 +530,10 @@ fn pause_reason(error: Error) -> &'static str {
     }
 }
 
-/// The status and message of a run that did not pause. Unavailable tracks alone are no
-/// problem: the message names the sources that are.
-fn run_summary(state: &State, failures: &[(u64, Error)]) -> (&'static str, String) {
+/// The status and message of a run that did not pause, in one sentence the UI shows on its
+/// own. Unavailable tracks alone are no problem: a run of all sources counts the sources that
+/// have them.
+fn run_summary(state: &State, failures: &[(u64, Error)], all: bool) -> (&'static str, String) {
     if failures.is_empty() {
         return ("complete", "Sync complete".into());
     }
@@ -542,13 +543,12 @@ fn run_summary(state: &State, failures: &[(u64, Error)]) -> (&'static str, Strin
         .collect();
     let Some(&&(id, error)) = problems.last() else {
         // Deleted or private videos stay unavailable; the rest of the run succeeded.
-        return (
-            "unavailable",
-            format!(
-                "Sync complete; unavailable tracks in {}",
-                crate::count(failures.len(), "source", "sources")
-            ),
-        );
+        let message = match failures.len() {
+            _ if !all => "Sync complete; some tracks are unavailable".to_owned(),
+            1 => "Sync complete; 1 source has unavailable tracks".to_owned(),
+            count => format!("Sync complete; {count} sources have unavailable tracks"),
+        };
+        return ("unavailable", message);
     };
     let message = format!("{}: {error}", name_of(state, id));
     if problems.len() > 1 {
