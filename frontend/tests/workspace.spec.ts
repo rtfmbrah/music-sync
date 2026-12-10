@@ -1469,7 +1469,8 @@ test("unfolds a job in browsers whose stylesheet cannot animate a disclosure", a
   // A browser without ::details-content: the page animates the height itself.
   await page.addInitScript(() => {
     const supports = CSS.supports.bind(CSS)
-    CSS.supports = ((...args: [string, string?]) => args[0] === "selector(::details-content)" ? false : supports(...args)) as typeof CSS.supports
+    CSS.supports = ((condition: string, value?: string) => condition === "selector(::details-content)" ? false
+      : value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports
     document.addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"),
       { textContent: "details::details-content { transition: none !important; }" })))
   })
@@ -1501,4 +1502,31 @@ test("unfolds a job in browsers whose stylesheet cannot animate a disclosure", a
   await entry.locator("summary").focus()
   await page.keyboard.press("Enter")
   await expect(entry).toHaveAttribute("open", "")
+})
+
+test("adds several library tracks at once from a picker that searches as soon as it opens", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.goto("/#/sources/1")
+  await openTracks(page)
+  await page.getByRole("button", { name: "Add from library" }).click()
+  const search = page.getByRole("textbox", { name: "Search the library" })
+  await expect(search).toBeFocused()
+  const options = page.getByRole("listbox", { name: "Library tracks" }).getByRole("option")
+  await expect(options.filter({ hasText: "Morning Cut" })).toContainText("In playlist")
+  await search.fill("nothing like this")
+  await expect(page.getByText("No matching tracks")).toBeVisible()
+  await search.fill("morning")
+  await expect(options).toHaveCount(1)
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(options.first()).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByText("1 selected")).toBeVisible()
+  await page.getByRole("button", { name: "Add track" }).click()
+  await expect(page.getByRole("listbox", { name: "Library tracks" })).toHaveCount(0)
+  await expect(page.getByText("Track added at the end")).toBeVisible()
+  await expect(page.getByTestId("effective-tracks").locator(".track-row")).toHaveCount(3)
+  await page.getByRole("button", { name: "Save playlist" }).click()
+  await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
+  expect(writes.at(-1)).toEqual({ revision: "before", entries: [
+    { id: "source-a", track_id: "AAAAAAA0001" }, { id: "source-b", track_id: "BBBBBBB0002" }, { track_id: "AAAAAAA0001" }] })
 })

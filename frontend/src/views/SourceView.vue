@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { ArrowLeft, Plus, RotateCw, RotateCcw, Trash2 } from "@lucide/vue"
-import { useForm } from "vee-validate"
+import { ArrowLeft, RotateCw, RotateCcw, Trash2 } from "@lucide/vue"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router"
+import AddTracks from "@/components/AddTracks.vue"
 import CollapsibleSection from "@/components/CollapsibleSection.vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import CoverArt from "@/components/CoverArt.vue"
@@ -14,10 +14,8 @@ import PlaylistCover from "@/components/PlaylistCover.vue"
 import PlaylistDiff from "@/components/PlaylistDiff.vue"
 import SourceForm from "@/components/SourceForm.vue"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { api, ApiError, type Playlist, type PlaylistEntry } from "@/lib/api"
-import { sourceName, videoId } from "@/lib/format"
+import { sourceName } from "@/lib/format"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
 const route = useRoute()
@@ -51,12 +49,8 @@ const dirty = computed(() => playlist.value !== undefined && (
 let loadRevision = 0
 let newEntry = 0
 
-const { defineField, errors, handleSubmit, resetForm } = useForm({
-  initialValues: { reference: "" },
-  validationSchema: { reference: (value: string) => !!videoId(value) || m.validTrackLink },
-})
-const [reference, inputAttributes] = defineField("reference")
-const selectedAsset = ref("")
+/** Tracks the edited playlist holds, so the library picker can say so. */
+const present = computed(() => new Set(draft.value.map(entry => entry.track_id)))
 
 function showPlaylist(value: Playlist) {
   playlist.value = value
@@ -92,8 +86,6 @@ watch(shown, (key, previous) => {
   if (!key || key === previous) return
   playlist.value = undefined
   draft.value = []
-  selectedAsset.value = ""
-  resetForm()
   if (single.value) loading.value = false
   else void load(sourceId.value)
 }, { immediate: true })
@@ -148,19 +140,10 @@ function addEntry(trackId: string) {
   draft.value.push({ track_id: trackId, id: `draft-${++newEntry}`, existing: false })
 }
 
-const addReference = handleSubmit(({ reference: input }) => {
-  const id = videoId(input)
-  if (id) {
-    addEntry(id)
-    resetForm()
-  }
-})
-
-function addAsset() {
-  if (selectedAsset.value) {
-    addEntry(selectedAsset.value)
-    selectedAsset.value = ""
-  }
+// New tracks go to the end of the playlist, which may be off screen; a bubble says so.
+function addTracks(trackIds: string[]) {
+  for (const id of trackIds) addEntry(id)
+  report(m.tracksAdded(trackIds.length))
 }
 
 async function save() {
@@ -282,36 +265,7 @@ async function confirmRemote() {
       </template>
       <PlaylistDiff :original="playlist.upstream" :edited="draft" :original-title="local ? m.importedOriginal : m.youtubeOriginal"
         :disabled="saving" :label="label" :cover="coverOf" @move="move" @remove="index => draft.splice(index, 1)" @restore="restore">
-        <div class="playlist-add">
-          <form v-if="status?.assets.length" novalidate @submit.prevent="addAsset">
-            <FieldGroup>
-              <Field>
-                <FieldLabel for="playlist-asset">{{ m.trackFromLibrary }}</FieldLabel>
-                <div class="form-row">
-                  <select id="playlist-asset" v-model="selectedAsset" name="library-track" class="select" :disabled="saving">
-                    <option value="">{{ m.selectTrack }}</option>
-                    <option v-for="asset in status.assets" :key="asset.id" :value="asset.track_id ?? asset.id">{{ asset.title }}<template v-if="asset.artist">, {{ asset.artist }}</template></option>
-                  </select>
-                  <Button type="submit" variant="outline" :disabled="!selectedAsset || saving"><Plus aria-hidden="true" /> {{ m.add }}</Button>
-                </div>
-              </Field>
-            </FieldGroup>
-          </form>
-          <form novalidate @submit="addReference">
-            <FieldGroup>
-              <Field :data-invalid="errors.reference ? true : undefined">
-                <FieldLabel for="playlist-track">{{ m.youtubeTrack }}</FieldLabel>
-                <div class="form-row">
-                  <Input id="playlist-track" v-model="reference" v-bind="inputAttributes" autocomplete="off" name="youtube-track"
-                    :placeholder="m.youtubeTrackPlaceholder" :disabled="saving" :spellcheck="false"
-                    :aria-invalid="!!errors.reference" :aria-describedby="errors.reference ? 'playlist-track-error' : undefined" />
-                  <Button type="submit" variant="outline" :disabled="saving"><Plus aria-hidden="true" /> {{ m.add }}</Button>
-                </div>
-                <FieldError v-if="errors.reference" id="playlist-track-error">{{ errors.reference }}</FieldError>
-              </Field>
-            </FieldGroup>
-          </form>
-        </div>
+        <AddTracks :key="sourceId" :assets="status?.assets ?? []" :present="present" :disabled="saving" @add="addTracks" />
       </PlaylistDiff>
     </CollapsibleSection>
   </template>

@@ -327,12 +327,7 @@ a.record-title:hover { text-decoration: underline; }
 .track-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .track-index { flex: 0 0 2.25rem; text-align: end; padding-inline-end: .25rem; font-size: var(--text-meta); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .track-row .item-actions [data-slot="button"] { width: 1.875rem; height: 1.875rem; }
-.playlist-add { display: grid; gap: 1rem; padding: .875rem; border-top: 1px solid var(--border); }
-.form-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .5rem; }
 
-/* Form controls that shadcn-vue does not provide match its Input. */
-.select { height: 2.25rem; min-width: 0; padding-inline: .625rem; border: 1px solid var(--input); border-radius: var(--radius-md); background-color: var(--background); color: var(--foreground); font-size: .875rem; }
-.select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .checkbox-label { display: flex; align-items: center; gap: .625rem; font-weight: 500; }
 .checkbox-label input { accent-color: var(--primary); width: 1.05rem; height: 1.05rem; }
 .form-stack { display: grid; justify-items: start; gap: 1rem; margin-top: 1rem; }
@@ -342,7 +337,6 @@ a.record-title:hover { text-decoration: underline; }
 .form-inline > [data-slot="field"] { width: auto; }
 .form-inline [data-slot="input"].number-input { width: 6rem; }
 .cron-input { max-width: 16rem; font-family: var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
-.form-inline .select { width: 9rem; }
 .form-inline [data-slot="select-trigger"] { width: 9rem; height: 2.25rem; }
 .busy-hint { margin: .5rem 0 0; color: var(--muted-foreground); font-size: .85rem; }
 .button-with-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
@@ -765,3 +759,44 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
 /* A page fades in when it opens. Only opacity moves, so fixed action bars stay in place. */
 .page-view { animation: page-in var(--duration-base) var(--ease-out); }
 @keyframes page-in { from { opacity: 0; } }
+
+/* Adding tracks: one row under the shared playlist, the library picker beside a link field. */
+.add-tracks { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; padding: .75rem .875rem; border-top: 1px solid var(--border); }
+.add-link { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .5rem; flex: 1 1 18rem; min-width: 0; }
+.add-link-field { position: relative; min-width: 0; }
+.add-link-field [data-slot="input"] { padding-inline-start: 2.25rem; }
+.add-link-icon { position: absolute; inset-inline-start: .75rem; top: 50%; translate: 0 -50%; color: var(--muted-foreground); pointer-events: none; }
+.add-link-error { grid-column: 1 / -1; }
+.picker-chevron { color: var(--muted-foreground); transition: rotate var(--duration-fast) var(--ease-out); }
+.picker-trigger[data-state="open"] .picker-chevron { rotate: 180deg; }
+
+/* The picker: a search line, the tracks, and a foot that carries the marked ones. */
+.picker { z-index: 50; display: grid; width: min(28rem, calc(100vw - 2rem)); overflow: hidden; border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px rgb(0 0 0 / .28);
+  transform-origin: var(--reka-popover-content-transform-origin); }
+.picker[data-state="open"] { animation: picker-in .18s var(--ease-out); }
+.picker[data-state="closed"] { animation: picker-out var(--duration-fast) var(--ease-out) forwards; }
+@keyframes picker-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes picker-out { to { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.picker-search { position: relative; border-bottom: 1px solid var(--border); }
+.picker-search-icon { position: absolute; inset-inline-start: .875rem; top: 50%; translate: 0 -50%; color: var(--muted-foreground); pointer-events: none; }
+.picker-filter { width: 100%; height: 2.75rem; padding: 0 .875rem 0 2.5rem; border: 0; background: none; color: inherit; font: inherit; outline: none; }
+.picker-filter::placeholder { color: var(--muted-foreground); }
+.picker-list { max-height: min(20rem, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: .25rem; }
+.picker-item { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .375rem .5rem; border-radius: var(--radius-md); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out); }
+.picker-item[data-highlighted] { background: var(--accent); }
+.picker-check { display: grid; place-items: center; flex: none; width: 1rem; height: 1rem; border: 1px solid var(--input); border-radius: .25rem; color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.picker-item[data-state="checked"] .picker-check { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.picker-text { display: grid; flex: 1; min-width: 0; }
+.picker-title, .picker-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-meta, .picker-present, .picker-note, .picker-count { color: var(--muted-foreground); font-size: var(--text-meta); }
+.picker-present { flex: none; }
+.picker-note { padding: .5rem .875rem .75rem; }
+.picker-foot { display: flex; align-items: center; gap: .5rem; min-height: 3rem; padding: .5rem .5rem .5rem .875rem; border-top: 1px solid var(--border); }
+.picker-count { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+/* The marked tracks' covers lie on each other like records carried over. */
+.picker-pile { display: flex; flex: none; }
+.picker-pile .cover-art { box-shadow: 0 0 0 2px var(--popover); }
+.picker-pile .cover-art + .cover-art { margin-inline-start: -.75rem; }
