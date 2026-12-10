@@ -15,11 +15,12 @@ test("updates only the changed metadata and reviews a replacement", async ({ pag
   await page.getByRole("button", { name: "Use Night Version as the replacement" }).click()
   await expect(page.getByText("Replaced by Night Version")).toBeVisible()
   await page.getByRole("navigation").getByRole("link", { name: "Settings" }).click()
-  await expect(page.getByRole("region", { name: "YouTube cookies" }).getByRole("button", { name: "Replace cookies" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Sync log" }).getByText("/state/music-sync/sync.log")).toBeVisible()
   await expect(page.getByRole("button", { name: "Copy log path" })).toBeVisible()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Connections" }).click()
+  await expect(page.getByRole("region", { name: "YouTube cookies" }).getByRole("button", { name: "Replace cookies" })).toBeVisible()
   await expect(page.getByText("Configured sync interval")).toHaveCount(0)
-  await expect(page.getByRole("region", { name: "Connections" }).getByText("Navidrome")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Status" }).getByText("Navidrome")).toBeVisible()
 })
 
 test("lists every track under its first letter and sorts by another field", async ({ page }) => {

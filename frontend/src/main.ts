@@ -21,7 +21,7 @@ const router = createRouter({
     { path: "/library", component: LibraryView },
     { path: "/jobs", component: JobsView },
     { path: "/review", component: CandidatesView },
-    { path: "/settings", component: SettingsView },
+    { path: "/settings/:tab(sync|connections|library|appearance)?", component: SettingsView },
     { path: "/:pathMatch(.*)*", redirect: "/sources" },
   ],
   // A page opened at a track scrolls to it itself, and dropping the query afterwards stays put.

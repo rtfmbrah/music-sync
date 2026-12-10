@@ -52,7 +52,7 @@ function spin(event: MouseEvent) {
   </PageHeader>
 
   <PageNotice v-if="status?.settings.cookies_rejected_at">{{ m.cookiesRejectedNotice }}
-    <template #action><Button as-child variant="outline" size="sm"><RouterLink to="/settings#cookies">{{ m.replaceCookiesLink }}</RouterLink></Button></template>
+    <template #action><Button as-child variant="outline" size="sm"><RouterLink to="/settings/connections#cookies">{{ m.replaceCookiesLink }}</RouterLink></Button></template>
   </PageNotice>
 
   <section v-if="sources.length" class="sync-strip" aria-labelledby="last-job-title">

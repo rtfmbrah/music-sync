@@ -37,7 +37,7 @@ test("warns when YouTube rejected the cookies and leads to replacing them", asyn
   await page.goto("/#/sources")
   await expect(page.getByText("YouTube rejected the cookies.")).toBeVisible()
   await page.getByRole("link", { name: "Replace cookies" }).click()
-  await expect(page).toHaveURL(/#\/settings#cookies$/)
+  await expect(page).toHaveURL(/#\/settings\/connections#cookies$/)
   await expect(page.getByText(/Rejected by YouTube, 9 Dec 2026/)).toBeVisible()
   await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeInViewport()
 })
@@ -101,7 +101,7 @@ test("ignores a stale schedule poll after saving and retains save errors", async
 
 test("moves the library folder only after validation and confirmation", async ({ page }) => {
   const writes = await mockApi(page)
-  await page.goto("/#/settings")
+  await page.goto("/#/settings/library")
   const input = page.getByRole("textbox", { name: "Library folder" })
   await expect(input).toHaveValue("/srv/music-sync/library")
   const move = page.getByRole("main").getByRole("button", { name: "Move library" })
@@ -131,7 +131,7 @@ test("moves the library folder only after validation and confirmation", async ({
 
 test("browses the service's folders to choose a library folder", async ({ page }) => {
   const writes = await mockApi(page)
-  await page.goto("/#/settings")
+  await page.goto("/#/settings/library")
   const field = page.getByRole("textbox", { name: "Library folder" })
   await field.fill("/srv/music/new-batch")
   await page.getByRole("button", { name: "Browse" }).click()
@@ -172,7 +172,7 @@ test("browses the service's folders to choose a library folder", async ({ page }
 
 test("saves pasted or uploaded cookies without showing them again", async ({ page }) => {
   const writes = await mockApi(page, { noCookies: true })
-  await page.goto("/#/settings")
+  await page.goto("/#/settings/connections")
   const section = page.getByRole("region", { name: "YouTube cookies" })
   const save = section.getByRole("button", { name: "Save cookies" })
   await save.click()
@@ -205,7 +205,7 @@ test("saves pasted or uploaded cookies without showing them again", async ({ pag
 
 test("switches theme and accent and keeps them for the next visit", async ({ page }) => {
   await mockApi(page)
-  await page.goto("/#/settings")
+  await page.goto("/#/settings/appearance")
   const root = page.locator("html")
   await expect(root).toHaveAttribute("data-theme", "dark")
   await expect(root).toHaveClass(/dark/)
@@ -230,4 +230,29 @@ test("switches theme and accent and keeps them for the next visit", async ({ pag
   await expect(root).toHaveAttribute("data-theme", "light")
   await page.emulateMedia({ colorScheme: "dark" })
   await expect(root).toHaveAttribute("data-theme", "dark")
+})
+
+test("splits settings into tabs, each at its own address", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/#/settings")
+  const tabs = page.getByRole("navigation", { name: "Settings sections" })
+  await expect(tabs.getByRole("link", { name: "Sync" })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("heading", { name: "Automatic sync" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sync log" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Refresh status" })).toHaveCount(0)
+
+  await tabs.getByRole("link", { name: "Connections" }).click()
+  await expect(page).toHaveURL(/#\/settings\/connections$/)
+  await expect(tabs.getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page")
+  await expect(tabs.getByRole("link", { name: "Sync" })).not.toHaveAttribute("aria-current")
+  await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Refresh status" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Automatic sync" })).toHaveCount(0)
+
+  await tabs.getByRole("link", { name: "Library" }).click()
+  await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()
+  await tabs.getByRole("link", { name: "Appearance" }).click()
+  await expect(page.getByText("Accent colour")).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()
 })
