@@ -54,13 +54,6 @@ impl App {
             ids.len(),
         )?;
         started(job.id);
-        // Music the owner dropped into the Incoming folder comes first, so the sources find it.
-        // A problem there is the step's and does not stop the sync.
-        if let Err(error) = self.take_incoming(&mut state, &mut job)
-            && error == Error::Storage
-        {
-            return Err(error);
-        }
         let failures = self.sync_sources(&mut state, &mut job, source_id, ids)?;
         if failures
             .last()

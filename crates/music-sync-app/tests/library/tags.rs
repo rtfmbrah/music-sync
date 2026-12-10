@@ -1,8 +1,8 @@
-//! Refreshing the tags of imported tracks.
+//! Refreshing the tags of tracks that came in as files with a known video ID.
 
-use music_sync_app::{model::ImportScan, ports::Error};
+use music_sync_app::ports::Error;
 
-use super::support::{A, B, C, audio, fixture, provider, youtube_playlist};
+use super::support::{A, B, C, audio, fixture, library_track, provider, youtube_playlist};
 
 #[test]
 fn sync_refreshes_imported_tags_once_without_downloading() {
@@ -16,29 +16,9 @@ fn sync_refreshes_imported_tags_once_without_downloading() {
         "a slop title",
     );
     with_lyrics.metadata.lyrics = Some("[00:01.00]imported line".into());
-    f.scan(ImportScan {
-        files: vec![
-            with_lyrics,
-            audio(
-                "/srv/music/b [youtube-eOA5-AsRKC0].m4a",
-                "aac",
-                128,
-                200,
-                Some(B),
-                "b",
-            ),
-            audio(
-                "/srv/music/c [youtube-dQw4w9WgXcQ].m4a",
-                "aac",
-                128,
-                200,
-                Some(C),
-                "c",
-            ),
-        ],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    library_track(&f, &with_lyrics);
+    library_track(&f, &audio("b.m4a", "aac", 128, 200, Some(B), "b"));
+    library_track(&f, &audio("c.m4a", "aac", 128, 200, Some(C), "c"));
     youtube_playlist(&f, &[A, B, C]);
     {
         let mut inspected = f.media.inspected.lock().unwrap();
@@ -86,18 +66,7 @@ fn sync_refreshes_imported_tags_once_without_downloading() {
 #[test]
 fn a_metadata_refresh_keeps_owner_edits_and_pauses_on_the_budget() {
     let f = fixture();
-    f.scan(ImportScan {
-        files: vec![audio(
-            "/srv/music/a [youtube-cTpvirQ-hPA].m4a",
-            "aac",
-            128,
-            200,
-            Some(A),
-            "a",
-        )],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    library_track(&f, &audio("a.m4a", "aac", 128, 200, Some(A), "a"));
     f.app
         .edit_metadata(
             A,

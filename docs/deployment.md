@@ -16,8 +16,7 @@ When the schedule is enabled in Settings, the web service runs it. It does not n
 
 The [Dockerfile](../deploy/docker/Dockerfile) builds the frontend and the release binary. The runtime image is Debian slim, with FFmpeg, Chromaprint, yt-dlp, and Deno. The image runs `serve`, and its built-in schedule runs the syncs.
 
-The state directory inside the container is `/data`. The library is `/data/Music`, and the staging folder is `/data/.music-sync-staging`. Staging must be on the same filesystem as the library, so both sit on the same volume. The compose file in [deploy/docker/compose.yaml](../deploy/docker/compose.yaml) sets `TZ` (default `Etc/UTC`). It also runs the container with a read-only root filesystem, a `/tmp` tmpfs, all capabilities dropped, and `no-new-privileges`. The Incoming folder is `/data/Music/Incoming`, inside the library, so no separate import mount is needed.
-
+The state directory inside the container is `/data`. The library is `/data/Music`, and the staging folder is `/data/.music-sync-staging`. Staging must be on the same filesystem as the library, so both sit on the same volume. The compose file in [deploy/docker/compose.yaml](../deploy/docker/compose.yaml) sets `TZ` (default `Etc/UTC`). It also runs the container with a read-only root filesystem, a `/tmp` tmpfs, all capabilities dropped, and `no-new-privileges`.
 The container has no login. Keep its port on your local network, and keep it off the reverse proxy's network.
 
 ### Build locally
@@ -75,7 +74,7 @@ Live behaviour with Navidrome is not verified yet. Two checks are still open: th
 2. Make sure Navidrome mounts it read-only as its music folder, for example `${MUSIC_SYNC_OUTPUT_DIR}:/music:ro` with `ND_MUSICFOLDER=/music`, and recreate the Navidrome container.
 3. Run both containers with the same `PUID` and `PGID`, so Navidrome can read the files.
 4. Start a full scan in Navidrome.
-5. Copy the old music into the library's `Incoming` folder (copy, not move: files that were taken in leave the folder), then run `music-sync library incoming` or use Check now in Settings.
+5. Music Sync cannot import an existing music folder. The old library can stay where it is for Navidrome, or be replaced by syncs.
 6. Keep the old library until Navidrome shows everything you expect.
 
 Favourites and play counts in Navidrome may not carry over, because the file paths change.

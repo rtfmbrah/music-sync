@@ -1,21 +1,21 @@
-//! Reads an arbitrary music folder: audio files with their tags, sidecar `.lrc` lyrics, and
-//! M3U playlists. Nothing in the folder is changed.
+//! Reads a folder of audio files the owner added: their tags and sidecar `.lrc` lyrics.
+//! Nothing in the folder is changed.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fs,
     io::Read,
     path::{Path, PathBuf},
-    time::{Duration, UNIX_EPOCH},
+    time::Duration,
 };
 
 use music_sync_app::{
-    model::{ImportFile, ImportPlaylist, ImportScan, PlaylistItem, Problem},
+    model::{ImportFile, ImportScan, Problem},
     ports::{Error, Result},
 };
 use music_sync_core::{
     Metadata,
-    import::{video_id_from_name, video_id_from_text, video_id_from_url},
+    import::{video_id_from_name, video_id_from_text},
 };
 use serde_json::Value;
 use tempfile::TempDir;
@@ -26,7 +26,6 @@ const AUDIO: &[&str] = &[
     "opus", "ogg", "oga", "m4a", "mp4", "m4b", "aac", "mp3", "flac", "wav", "webm", "weba", "mka",
     "wma", "aif", "aiff",
 ];
-const PLAYLISTS: &[&str] = &["m3u", "m3u8"];
 const INCOMPLETE: &[&str] = &["part", "ytdl", "temp"];
 const TEXT_LIMIT: u64 = 4 * 1024 * 1024;
 const LYRICS_LIMIT: usize = 64 * 1024;
@@ -228,64 +227,6 @@ fn audio_file(path: PathBuf, probe: Probe) -> ImportFile {
     }
 }
 
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut output = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let hex = bytes
-            .get(index + 1..index + 3)
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (bytes[index], hex) {
-            (b'%', Some(byte)) => {
-                output.push(byte);
-                index += 3;
-            }
-            (byte, _) => {
-                output.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&output).into_owned()
-}
-
-/// Resolves M3U lines. Relative paths are relative to the playlist. Paths written on another
-/// machine fall back to a unique file name among the scanned audio files.
-pub(crate) fn parse_playlist(
-    path: &Path,
-    text: &str,
-    by_name: &HashMap<String, Vec<PathBuf>>,
-) -> Vec<PlaylistItem> {
-    let base = path.parent().unwrap_or(Path::new("/"));
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| {
-            if line.starts_with("http://") || line.starts_with("https://") {
-                return video_id_from_url(line)
-                    .map_or_else(|| PlaylistItem::Missing(line.into()), PlaylistItem::Video);
-            }
-            let written = match line.strip_prefix("file://") {
-                Some(rest) => percent_decode(rest),
-                None => line.to_owned(),
-            };
-            let candidate = base.join(&written);
-            if let Ok(found) = candidate.canonicalize()
-                && found.is_file()
-            {
-                return PlaylistItem::File(found);
-            }
-            let name = written.rsplit(['/', '\\']).next().unwrap_or(&written);
-            match by_name.get(name).map(Vec::as_slice) {
-                Some([only]) => PlaylistItem::File(only.clone()),
-                _ => PlaylistItem::Missing(line.into()),
-            }
-        })
-        .collect()
-}
-
 pub(crate) fn scan(ffprobe: &Path, folder: &Path, skip: &[PathBuf]) -> Result<ImportScan> {
     let folder = folder.canonicalize().map_err(|_| Error::NotFound)?;
     if !folder.is_dir() {
@@ -293,7 +234,6 @@ pub(crate) fn scan(ffprobe: &Path, folder: &Path, skip: &[PathBuf]) -> Result<Im
     }
     let scratch = TempDir::new().map_err(|_| Error::Storage)?;
     let mut result = ImportScan::default();
-    let mut playlists = Vec::new();
     for path in walk(&folder, skip, &mut result.skipped) {
         let kind = extension(&path);
         if AUDIO.contains(&kind.as_str()) {
@@ -303,42 +243,9 @@ pub(crate) fn scan(ffprobe: &Path, folder: &Path, skip: &[PathBuf]) -> Result<Im
                     .skipped
                     .push(problem(&path, "No readable audio stream")),
             }
-        } else if PLAYLISTS.contains(&kind.as_str()) {
-            playlists.push(path);
         } else if INCOMPLETE.contains(&kind.as_str()) {
             result.skipped.push(problem(&path, "Incomplete download"));
         }
-    }
-    let mut by_name: HashMap<String, Vec<PathBuf>> = HashMap::new();
-    for file in &result.files {
-        if let Some(name) = file.path.file_name() {
-            by_name
-                .entry(name.to_string_lossy().into_owned())
-                .or_default()
-                .push(file.path.clone());
-        }
-    }
-    for path in playlists {
-        let Some(text) = read_text(&path) else {
-            result
-                .skipped
-                .push(problem(&path, "Playlist could not be read"));
-            continue;
-        };
-        let modified = fs::metadata(&path)
-            .and_then(|data| data.modified())
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |age| age.as_secs());
-        result.playlists.push(ImportPlaylist {
-            name: path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            items: parse_playlist(&path, &text, &by_name),
-            modified,
-            path,
-        });
     }
     Ok(result)
 }
@@ -371,47 +278,6 @@ mod tests {
         assert_eq!(file.metadata.track_number, Some(3));
         assert_eq!(file.metadata.lyrics.as_deref(), Some("[00:01.00]line"));
         assert!(parse_probe(&json!({"streams": [{"codec_type": "video"}]})).is_none());
-    }
-
-    #[test]
-    fn m3u_lines_resolve_relative_paths_urls_and_foreign_machines() {
-        let folder = TempDir::new().unwrap();
-        let music = folder.path().canonicalize().unwrap();
-        fs::create_dir_all(music.join("Daily")).unwrap();
-        fs::create_dir_all(music.join("_playlists")).unwrap();
-        let song = music.join("Daily/001 - Song [youtube-dQw4w9WgXcQ].m4a");
-        fs::write(&song, b"x").unwrap();
-        let spaced = music.join("Daily/a b.opus");
-        fs::write(&spaced, b"x").unwrap();
-        let by_name = HashMap::from([
-            (
-                "001 - Song [youtube-dQw4w9WgXcQ].m4a".to_owned(),
-                vec![song.clone()],
-            ),
-            (
-                "twice.mp3".to_owned(),
-                vec![music.join("1/twice.mp3"), music.join("2/twice.mp3")],
-            ),
-        ]);
-        let text = "#EXTM3U\n#EXTINF:200,Song\n../Daily/001 - Song [youtube-dQw4w9WgXcQ].m4a\r\n\
-                    /music/Daily/001 - Song [youtube-dQw4w9WgXcQ].m4a\n\
-                    C:\\Music\\001 - Song [youtube-dQw4w9WgXcQ].m4a\n\
-                    https://youtu.be/dQw4w9WgXcQ\nhttps://example.test/x\n\
-                    file://{music}/Daily/a%20b.opus\ntwice.mp3\n\n";
-        let text = text.replace("{music}", &music.to_string_lossy());
-        let items = parse_playlist(&music.join("_playlists/list.m3u"), &text, &by_name);
-        assert_eq!(
-            items,
-            vec![
-                PlaylistItem::File(song.clone()),
-                PlaylistItem::File(song.clone()),
-                PlaylistItem::File(song),
-                PlaylistItem::Video("dQw4w9WgXcQ".into()),
-                PlaylistItem::Missing("https://example.test/x".into()),
-                PlaylistItem::File(spaced),
-                PlaylistItem::Missing("twice.mp3".into()),
-            ]
-        );
     }
 
     #[test]
@@ -451,7 +317,6 @@ mod tests {
         assert_eq!(lyrics_text("\u{0}a\r\nb\n"), Some("a\nb".into()));
         assert_eq!(lyrics_text("   "), None);
         assert_eq!(first_number("07/10"), Some(7));
-        assert_eq!(percent_decode("a%20b%zz%"), "a b%zz%");
         let tags = BTreeMap::from([("unsyncedlyrics".to_owned(), "embedded".to_owned())]);
         assert_eq!(metadata(&tags, None).lyrics.as_deref(), Some("embedded"));
         assert_eq!(

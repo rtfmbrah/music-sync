@@ -254,9 +254,7 @@ export const api = {
   clearJobs: () => request<void>("/jobs", "DELETE"),
   schedule: () => request<Schedule>("/settings/schedule"),
   saveSchedule: (enabled: boolean, interval_seconds: number) => request<Schedule>("/settings/schedule", "PUT", { enabled, interval_seconds }),
-  /** The library folder, and the Incoming folder inside it that each sync takes in. */
-  libraryDir: () => request<{ path: string; incoming: string | null }>("/settings/library"),
-  takeIncoming: () => request<Pick<Job, "id">>("/library/incoming", "POST"),
+  libraryDir: () => request<{ path: string }>("/settings/library"),
   moveLibrary: (path: string) => request<Pick<Job, "id">>("/settings/library", "PUT", { path }),
   folders: (path: string) => request<FolderListing>(`/folders?path=${encodeURIComponent(path)}`),
   saveCookies: (content: string) => request<void>("/settings/cookies", "PUT", { content }),

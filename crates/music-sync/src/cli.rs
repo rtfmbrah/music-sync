@@ -29,14 +29,14 @@ pub enum Action {
     Schedule(ScheduleArgs),
     /// Count tracks, albums and sources and show the latest job.
     Status,
-    /// Show recent syncs, Incoming checks and library moves, or clear finished ones.
+    /// Show recent syncs and library moves, or clear finished ones.
     Jobs {
         #[arg(long)]
         clear: bool,
         #[arg(long, default_value_t = 20)]
         limit: usize,
     },
-    /// Show the library summary or its tree, take in the Incoming folder, or move the library.
+    /// Show the library summary or its tree, find a track, or move the library.
     Library {
         #[arg(long)]
         tree: bool,
@@ -113,9 +113,6 @@ impl From<SourceKind> for Kind {
 
 #[derive(Subcommand)]
 pub enum LibraryAction {
-    /// Take in the music and M3U playlists dropped into the library's Incoming folder. Each
-    /// sync does this too.
-    Incoming,
     /// Show the library directory, or move the library to a new one.
     Path {
         new: Option<PathBuf>,

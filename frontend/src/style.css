@@ -416,7 +416,6 @@ a.record-title:hover { text-decoration: underline; }
 .settings-list dd[data-problem], .settings-list dd[data-problem] svg { color: var(--destructive); }
 .terminal-command { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .375rem .375rem .375rem .75rem; margin-top: .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
 .terminal-command code { font-size: .85rem; }
-.incoming-actions { margin-top: .75rem; }
 
 .sync-log-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 .sync-log-status { color: var(--muted-foreground); margin: 0; }

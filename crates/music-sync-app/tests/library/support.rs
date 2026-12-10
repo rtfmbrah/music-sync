@@ -1,4 +1,4 @@
-//! Synthetic ports and fixtures shared by the import tests.
+//! Synthetic ports and fixtures shared by the library tests.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -10,12 +10,15 @@ use std::{
 use music_sync_app::{
     App, Pacing,
     model::{
-        ImportFile, ImportPlaylist, ImportScan, Job, ListedTrack, PlaylistItem, Recording,
-        Snapshot, State, UnavailableTrack,
+        Asset, ImportFile, ImportScan, Job, ListedTrack, Recording, Snapshot, Source, State,
+        UnavailableTrack,
     },
     ports::{Acquirer, Error, Events, LibraryFiles, Result, StateLock, Store},
 };
-use music_sync_core::{Kind, Metadata};
+use music_sync_core::{
+    Kind, Metadata,
+    playlist::{Entry, Overlay},
+};
 
 pub(crate) const A: &str = "cTpvirQ-hPA";
 
@@ -131,8 +134,6 @@ pub(crate) struct Files {
     pub(crate) fail_switch: Mutex<bool>,
     pub(crate) fail_playlists: Mutex<bool>,
     pub(crate) playlists: Mutex<BTreeMap<String, String>>,
-    /// Files removed from the Incoming folder, in order.
-    pub(crate) taken: Mutex<Vec<PathBuf>>,
 }
 
 impl Files {
@@ -144,7 +145,6 @@ impl Files {
             fingerprints: Mutex::default(),
             failures: Mutex::default(),
             imported: Mutex::default(),
-            taken: Mutex::default(),
             copied: Mutex::default(),
             removed: Mutex::default(),
             fail_copy: Mutex::default(),
@@ -179,17 +179,6 @@ impl LibraryFiles for Files {
     }
     fn scan(&self, _: &Path) -> Result<ImportScan> {
         Ok(self.scan.lock().unwrap().clone())
-    }
-    fn incoming(&self) -> Result<Option<PathBuf>> {
-        Ok(Some(self.root().join("Incoming")))
-    }
-    /// The scan no longer finds a file once it left the folder.
-    fn remove_incoming(&self, file: &Path) -> Result<()> {
-        let mut scan = self.scan.lock().unwrap();
-        scan.files.retain(|found| found.path != file);
-        scan.playlists.retain(|found| found.path != file);
-        self.taken.lock().unwrap().push(file.to_owned());
-        Ok(())
     }
     fn fingerprint(&self, file: &Path) -> Result<Vec<u32>> {
         self.fingerprints
@@ -305,22 +294,82 @@ pub(crate) fn print(seed: u32) -> Vec<u32> {
         .collect()
 }
 
-pub(crate) fn playlist(
-    path: &str,
-    name: &str,
-    modified: u64,
-    items: Vec<PlaylistItem>,
-) -> ImportPlaylist {
-    ImportPlaylist {
-        path: path.into(),
-        name: name.into(),
-        modified,
-        items,
-    }
+/// Puts a file straight into the library under its ID, as an earlier download or import left
+/// it. A file with a video ID waits for a tag refresh from YouTube, as imported files did.
+pub(crate) fn library_track(f: &Fixture, file: &ImportFile) -> String {
+    let id = file
+        .video_id
+        .clone()
+        .expect("a library track in these tests has an ID");
+    let path = format!("Tracks/{id}.{}", file.codec);
+    let mut metadata = file.metadata.clone();
+    metadata.duration_secs = file.duration_secs;
+    let mut state = f.state();
+    state.assets.insert(
+        id.clone(),
+        Asset {
+            id: id.clone(),
+            path: path.clone(),
+            metadata,
+            edits: None,
+            retag_pending: false,
+            fingerprint: Vec::new(),
+            refresh_pending: music_sync_core::video_id(&id),
+            artwork: None,
+            artwork_checked: None,
+            release_rule: 0,
+            lyrics_checked: None,
+        },
+    );
+    f.store.save(&state).unwrap();
+    f.files.present.lock().unwrap().insert(path);
+    id
 }
 
-pub(crate) fn file(path: &str) -> PlaylistItem {
-    PlaylistItem::File(path.into())
+/// A playlist kept only here, as earlier versions created from an imported M3U file.
+pub(crate) fn local_playlist(f: &Fixture, name: &str, tracks: &[&str]) -> u64 {
+    let mut state = f.state();
+    let id = state.allocate();
+    let entries: Vec<Entry> = tracks
+        .iter()
+        .enumerate()
+        .map(|(index, track)| Entry {
+            id: format!("local:{id}:{index}"),
+            track_id: (*track).to_owned(),
+        })
+        .collect();
+    state.sources.insert(
+        id,
+        Source {
+            id,
+            kind: Kind::Local,
+            url: format!("/srv/music/_playlists/{name}.m3u"),
+            provider_id: name.to_lowercase(),
+            name: Some(name.into()),
+            upstream_title: None,
+            cover_ready: false,
+            cover_origin: None,
+            own_cover: false,
+            cover_version: 0,
+            upstream: entries.clone(),
+            effective: entries,
+            overlay: Overlay::default(),
+            listed_titles: BTreeMap::default(),
+            listed_details: BTreeMap::default(),
+            navidrome_id: None,
+            published: Vec::new(),
+            pending: None,
+            pending_creation: false,
+            published_cover: None,
+            has_snapshot: true,
+            suspect_snapshot: None,
+            accept_suspect: false,
+            revision: 0,
+            remote_conflict: false,
+        },
+    );
+    f.store.save(&state).unwrap();
+    id
 }
 
 impl Fixture {

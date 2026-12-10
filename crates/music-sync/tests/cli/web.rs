@@ -211,28 +211,17 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
     let library = call("GET", "/api/settings/library", "");
     assert!(library.starts_with("HTTP/1.1 200"), "{library}");
     assert!(library.contains("state/Music"));
-    assert!(library.contains(r#""incoming":"#), "{library}");
     let response = call(
         "PUT",
         "/api/settings/library",
         r#"{"path":"relative/library"}"#,
     );
     assert!(response.starts_with("HTTP/1.1 400"), "{response}");
-    // An empty Incoming folder is checked as a job of its own, which finds nothing to take.
-    let response = call("POST", "/api/library/incoming", "");
-    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-    let finished = (0..40).any(|_| {
-        thread::sleep(Duration::from_millis(100));
-        call("GET", "/api/jobs", "").contains("The Incoming folder holds no music")
-    });
-    assert!(finished, "the job reports the empty folder");
-    assert!(
-        sandbox
-            .dir
-            .path()
-            .join("state/Music/Incoming/.ndignore")
-            .is_file()
-    );
+    // Folder imports are gone.
+    for (method, path) in [("POST", "/api/library/incoming"), ("POST", "/api/import")] {
+        let response = call(method, path, "");
+        assert!(!response.starts_with("HTTP/1.1 200"), "{path}: {response}");
+    }
 
     // The folder picker browses the machine that runs the service.
     let root = sandbox.dir.path();

@@ -228,15 +228,4 @@ fn library_path_moves_the_library_and_rejects_unsafe_targets() {
             .trim_end()
             .ends_with("/collection")
     );
-
-    // The Incoming folder lives inside the library and is hidden from Navidrome.
-    let empty = sandbox.ok(&["library", "incoming"]);
-    assert_eq!(empty, "The Incoming folder holds no music.\n");
-    assert!(
-        sandbox
-            .dir
-            .path()
-            .join("collection/Incoming/.ndignore")
-            .is_file()
-    );
 }

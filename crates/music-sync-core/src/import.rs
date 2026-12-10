@@ -1,10 +1,10 @@
-//! Identity evidence and naming rules for importing an existing music folder.
+//! Identity evidence and naming rules for audio files the owner adds by hand.
 //!
-//! Folder layouts and file names are arbitrary. A YouTube video ID is accepted only from an
+//! File names are arbitrary. A YouTube video ID is accepted only from an
 //! explicit marker or URL, or from a bare token that looks machine-generated, so ordinary
 //! eleven-letter words are not mistaken for IDs.
 
-use crate::{Kind, Link, video_id};
+use crate::video_id;
 
 fn id_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
@@ -91,11 +91,6 @@ pub fn video_id_from_text(text: &str) -> Option<String> {
     .map(str::to_owned)
 }
 
-/// The video ID of an M3U line that is a YouTube URL.
-pub fn video_id_from_url(line: &str) -> Option<String> {
-    Link::parse(Kind::Track, line.trim()).map(|link| link.id)
-}
-
 /// A readable title and optional artist from a file name, used only when tags have none.
 pub fn title_from_name(stem: &str) -> (Option<String>, String) {
     let mut text = stem.to_owned();
@@ -134,28 +129,6 @@ pub fn title_from_name(stem: &str) -> (Option<String>, String) {
             (Some(artist.trim().to_owned()), song.trim().to_owned())
         }
         _ => (None, title),
-    }
-}
-
-/// A key that matches playlist names written with different spacing, case or punctuation,
-/// such as `DJ-Mix`, `DJ Mix` and `dj_mix`.
-pub fn playlist_key(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Preference between copies of the same recording: lossless, then Opus, Vorbis, AAC, MP3.
-pub fn codec_rank(codec: &str) -> u8 {
-    match codec {
-        "flac" | "alac" => 6,
-        codec if codec.starts_with("pcm_") => 5,
-        "opus" => 4,
-        "vorbis" => 3,
-        "aac" => 2,
-        "mp3" => 1,
-        _ => 0,
     }
 }
 
@@ -240,14 +213,6 @@ mod tests {
             None
         );
         assert_eq!(video_id_from_text("Recorded live 2021"), None);
-        assert_eq!(
-            video_id_from_url(" https://youtu.be/dQw4w9WgXcQ ").as_deref(),
-            Some("dQw4w9WgXcQ")
-        );
-        assert_eq!(
-            video_id_from_url("https://example.test/watch?v=dQw4w9WgXcQ"),
-            None
-        );
     }
 
     #[test]
@@ -267,19 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn playlist_keys_ignore_spacing_case_and_punctuation() {
-        assert_eq!(playlist_key("DJ-Mix"), playlist_key("DJ Mix"));
-        assert_eq!(playlist_key("nightdrive"), playlist_key("night drive"));
-        assert_eq!(playlist_key("peace"), playlist_key("p e a c e"));
-        assert_ne!(playlist_key("Daily"), playlist_key("Daily 2"));
-    }
-
-    #[test]
-    fn codec_preference_and_containers_avoid_recoding() {
-        assert!(codec_rank("opus") > codec_rank("aac"));
-        assert!(codec_rank("flac") > codec_rank("opus"));
-        assert!(codec_rank("aac") > codec_rank("mp3"));
-        assert_eq!(codec_rank("wmav2"), 0);
+    fn containers_avoid_recoding() {
         assert_eq!(container_for("opus"), Some("opus"));
         assert_eq!(container_for("aac"), Some("m4a"));
         assert_eq!(container_for("pcm_s16le"), Some("wav"));

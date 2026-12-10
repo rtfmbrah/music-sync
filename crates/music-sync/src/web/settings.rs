@@ -1,4 +1,4 @@
-//! Status, jobs, schedule, library folder, cookies and import.
+//! Status, jobs, schedule, library folder and cookies.
 
 use std::path::PathBuf;
 
@@ -92,8 +92,7 @@ pub(super) struct LibraryInput {
 }
 
 pub(super) async fn library_dir(State(web): State<Web>) -> Response {
-    work(move || Ok(json!({"path": web.app.library_dir(), "incoming": web.app.incoming_dir()?})))
-        .await
+    work(move || Ok(json!({"path": web.app.library_dir()}))).await
 }
 
 pub(super) async fn move_library(
@@ -148,9 +147,4 @@ pub(super) async fn save_cookies(
             .into_response(),
         Err(error) => failure(error),
     }
-}
-
-/// Takes in the Incoming folder now, without waiting for the next sync.
-pub(super) async fn take_incoming(State(web): State<Web>) -> Response {
-    work(move || Ok(json!({"id": web.app.queue_incoming()?}))).await
 }

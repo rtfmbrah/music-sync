@@ -3,7 +3,6 @@
 #
 #   ${MUSIC_SYNC_DATA_DIR}         state, review decisions, logs and caches
 #   ${MUSIC_SYNC_DATA_DIR}/Music   the library Navidrome reads
-#   ${MUSIC_SYNC_DATA_DIR}/Music/Incoming   music copied here joins the library at the next sync
 #
 # The web interface has no login: keep it off the reverse proxy's network.
 # Updates: set MUSIC_SYNC_IMAGE=ghcr.io/<owner>/<repo>:latest in the .env, which the Image

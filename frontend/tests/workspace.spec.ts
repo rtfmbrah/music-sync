@@ -24,7 +24,6 @@ const upstream = [
 async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; collage?: string[]; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
   let sources: Source[] = [{ id: 1, name: "Abendmix", kind: "playlist", url: "https://music.youtube.com/playlist?list=PLsynthetic" }]
   if (options.local) sources.push({ id: 7, name: "Road Trip", kind: "local", url: "/srv/music/_playlists/Road Trip.m3u", tracks: 2, missing: 0 })
-  let finishIncoming = false
   let libraryPath = "/srv/music-sync/library"
   let jobs: Job[] = options.history ? [{ id: 3, status: "complete" }] : []
   if (options.steps) jobs = [{
@@ -83,12 +82,6 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     }
     if (path === "/api/sources/7/playlist")
       return route.fulfill({ json: { upstream: baseline, effective: baseline, has_overlay: false, revision: "local" } })
-    if (path === "/api/library/incoming" && method === "POST") {
-      writes.push("take-incoming")
-      jobs = [{ id: 9, kind: "import", status: "running", phase: "scan", current: 0, total: 0 }]
-      finishIncoming = true
-      return route.fulfill({ json: { id: 9 } })
-    }
     if (path === "/api/settings/library") {
       if (method === "PUT") {
         writes.push(request.postDataJSON())
@@ -96,7 +89,7 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
         jobs = [{ id: 10, kind: "library", status: "complete", message: "Library now at the new folder." }]
         return route.fulfill({ json: { id: 10 } })
       }
-      return route.fulfill({ json: { path: libraryPath, incoming: `${libraryPath}/Incoming` } })
+      return route.fulfill({ json: { path: libraryPath } })
     }
     if (path === "/api/sources/1/playlist") {
       if (method === "DELETE") {
@@ -179,11 +172,6 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     if (path === "/api/jobs") {
       if (method === "DELETE") { writes.push("cleared-history"); jobs = jobs.filter(job => job.status === "running"); return noContent() }
       const current = jobs
-      if (finishIncoming) {
-        // The job is seen running once, then finishes.
-        finishIncoming = false
-        jobs = [{ id: 9, kind: "import", status: "complete", phase: "finished", message: "Incoming folder: 2 added" }]
-      }
       return route.fulfill({ json: current })
     }
     if (path === "/api/sync") {
@@ -952,29 +940,6 @@ test("ignores a stale schedule poll after saving and retains save errors", async
   releasePoll!()
   await expect(page.getByLabel("Sync every")).toHaveValue("2")
   await expect(page.getByLabel("Enable automatic sync")).toBeChecked()
-})
-
-test("checks the Incoming folder inside the library on request", async ({ page }) => {
-  const writes = await mockApi(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/#/settings")
-  const section = page.getByRole("region", { name: "Incoming folder" })
-  await expect(section.getByText("/srv/music-sync/library/Incoming")).toBeVisible()
-  await section.getByRole("button", { name: "Check now" }).click()
-  expect(writes).toContain("take-incoming")
-  await expect(page.getByText("Checking the Incoming folder")).toBeVisible()
-  await page.getByRole("navigation").getByRole("link", { name: "Activity" }).click()
-  await expect(page.getByRole("main").getByText("Incoming folder", { exact: true })).toBeVisible()
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Import" })).toHaveCount(0)
-  await page.goto("/#/settings")
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  await page.addScriptTag({ path: require.resolve("axe-core") })
-  const violations = await page.evaluate(async () => {
-    const axe = (window as typeof window & { axe: typeof import("axe-core") }).axe
-    const results = await axe.run({ runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } })
-    return results.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) }))
-  })
-  expect(violations).toEqual([])
 })
 
 test("moves the library folder only after validation and confirmation", async ({ page }) => {

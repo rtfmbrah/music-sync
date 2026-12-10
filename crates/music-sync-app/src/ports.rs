@@ -221,7 +221,7 @@ pub trait Acquirer: Send + Sync {
 pub trait LibraryFiles: Send + Sync {
     /// The managed library directory in use.
     fn root(&self) -> PathBuf;
-    /// Finds audio files, lyrics and playlists below `folder`, skipping the managed library.
+    /// Finds audio files and their lyrics below `folder`, skipping the managed library.
     fn scan(&self, folder: &Path) -> Result<ImportScan>;
     fn fingerprint(&self, file: &Path) -> Result<Vec<u32>>;
     /// Copies the audio stream of `file` without recoding into the library under `id`, tags it,
@@ -243,17 +243,6 @@ pub trait LibraryFiles: Send + Sync {
     /// Removes `file` from the `_playlists` folder; a file already gone is no error.
     fn remove_playlist(&self, _file: &str) -> Result<()> {
         Ok(())
-    }
-    /// The Incoming folder of the library in use, where the owner drops music for the
-    /// library. It is created when missing, and hidden from media servers. `None` where the
-    /// library has no such folder.
-    fn incoming(&self) -> Result<Option<PathBuf>> {
-        Ok(None)
-    }
-    /// Removes a file from the Incoming folder, with its lyrics beside it, and folders that
-    /// became empty. A path outside the folder is refused.
-    fn remove_incoming(&self, _file: &Path) -> Result<()> {
-        Err(Error::Invalid)
     }
 }
 

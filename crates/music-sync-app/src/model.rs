@@ -36,8 +36,6 @@ pub struct State {
     /// The managed library chosen in Settings or the CLI. It overrides the configured default.
     #[serde(default)]
     pub library_dir: Option<String>,
-    #[serde(default)]
-    pub import_report: Option<ImportReport>,
     /// Tracks YouTube reported unavailable, re-checked on a widening interval so that a
     /// frequent schedule only spends calls on playlists that changed.
     #[serde(default)]
@@ -359,6 +357,7 @@ impl Job {
 pub enum JobKind {
     #[default]
     Sync,
+    /// A folder import, from before imports were removed; kept so old history still loads.
     Import,
     Library,
 }
@@ -482,7 +481,7 @@ pub struct RemotePlaylist {
     pub has_custom_cover: Option<bool>,
 }
 
-/// An audio file found in an import folder, with its tags and any sidecar lyrics.
+/// An audio file the owner added by hand, with its tags and any sidecar lyrics.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImportFile {
     pub path: PathBuf,
@@ -493,25 +492,10 @@ pub struct ImportFile {
     pub metadata: Metadata,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlaylistItem {
-    File(PathBuf),
-    Video(String),
-    Missing(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ImportPlaylist {
-    pub path: PathBuf,
-    pub name: String,
-    pub modified: u64,
-    pub items: Vec<PlaylistItem>,
-}
-
+/// The audio files found in a folder, and the files left out with the reason.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ImportScan {
     pub files: Vec<ImportFile>,
-    pub playlists: Vec<ImportPlaylist>,
     pub skipped: Vec<Problem>,
 }
 
@@ -519,31 +503,4 @@ pub struct ImportScan {
 pub struct Problem {
     pub path: String,
     pub reason: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlaylistImport {
-    pub name: String,
-    pub entries: usize,
-    pub matched: usize,
-    pub missing: usize,
-    pub action: String,
-}
-
-/// What a pass over the Incoming folder did.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ImportReport {
-    pub folder: String,
-    pub audio_files: usize,
-    pub recordings: usize,
-    pub imported: usize,
-    pub already_in_library: usize,
-    pub duplicates: usize,
-    /// Files with a video ID the library did not know whose audio it already holds.
-    #[serde(default)]
-    pub same_audio: usize,
-    pub without_id: usize,
-    pub metadata_refresh: usize,
-    pub playlists: Vec<PlaylistImport>,
-    pub problems: Vec<Problem>,
 }

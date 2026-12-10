@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::model::{Candidate, CandidateStatus, Review, State};
 use crate::ports::{Error, Result};
-use crate::{App, import, model, sync};
+use crate::{App, added_files, model, sync};
 
 impl App {
     /// The suggested replacements grouped by the track they replace: tracks still waiting
@@ -203,12 +203,12 @@ impl App {
         let fingerprint = self.files.fingerprint(&file.path).unwrap_or_default();
         self.change(|state| {
             known_missing(state, original)?;
-            let metadata = import::file_metadata(file);
+            let metadata = added_files::file_metadata(file);
             let id = if let Some(existing) = self.same_audio(state, &fingerprint, &metadata) {
                 existing
             } else {
                 let id = format!("local-{}", Uuid::new_v4().simple());
-                self.import_file(state, file, metadata, &id, fingerprint, false)?;
+                self.add_file(state, file, metadata, &id, fingerprint)?;
                 id
             };
             let asset = state.assets.get(&id).ok_or(Error::Storage)?;

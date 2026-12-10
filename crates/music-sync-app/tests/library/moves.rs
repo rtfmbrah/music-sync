@@ -3,11 +3,16 @@
 use std::path::{Path, PathBuf};
 
 use music_sync_app::{
-    model::{ImportScan, JobKind},
+    model::JobKind,
     ports::{Error, Store},
 };
 
-use super::support::{A, B, audio, fixture};
+use super::support::{A, B, Fixture, audio, fixture, library_track};
+
+fn two_tracks(f: &Fixture) {
+    library_track(f, &audio("a.m4a", "aac", 128, 200, Some(A), "A"));
+    library_track(f, &audio("b.m4a", "aac", 128, 200, Some(B), "B"));
+}
 
 #[test]
 fn a_library_moved_by_another_process_is_followed_before_work_starts() {
@@ -15,7 +20,7 @@ fn a_library_moved_by_another_process_is_followed_before_work_starts() {
     let mut state = f.state();
     state.library_dir = Some("/srv/moved".into());
     f.store.save(&state).unwrap();
-    f.app.scan_incoming().unwrap();
+    f.app.sync(None).unwrap();
     assert_eq!(f.app.library_dir(), PathBuf::from("/srv/moved"));
 
     *f.files.root.lock().unwrap() = "/library".into();
@@ -26,28 +31,7 @@ fn a_library_moved_by_another_process_is_followed_before_work_starts() {
 #[test]
 fn a_library_copied_to_another_machine_is_recorded_where_it_now_lives() {
     let f = fixture();
-    f.scan(ImportScan {
-        files: vec![
-            audio(
-                "/srv/music/a [youtube-cTpvirQ-hPA].m4a",
-                "aac",
-                128,
-                200,
-                Some(A),
-                "A",
-            ),
-            audio(
-                "/srv/music/b [youtube-eOA5-AsRKC0].m4a",
-                "aac",
-                128,
-                200,
-                Some(B),
-                "B",
-            ),
-        ],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    two_tracks(&f);
     let mut state = f.state();
     state.library_dir = Some("/home/owner/Music".into());
     f.store.save(&state).unwrap();
@@ -71,28 +55,7 @@ fn a_library_copied_to_another_machine_is_recorded_where_it_now_lives() {
 #[test]
 fn moving_the_library_copies_switches_and_then_removes_old_files() {
     let f = fixture();
-    f.scan(ImportScan {
-        files: vec![
-            audio(
-                "/srv/music/a [youtube-cTpvirQ-hPA].m4a",
-                "aac",
-                128,
-                200,
-                Some(A),
-                "A",
-            ),
-            audio(
-                "/srv/music/b [youtube-eOA5-AsRKC0].m4a",
-                "aac",
-                128,
-                200,
-                Some(B),
-                "B",
-            ),
-        ],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    two_tracks(&f);
     let moved = f
         .app
         .move_library(Path::new("/srv/music-sync/library"))
@@ -108,7 +71,7 @@ fn moving_the_library_copies_switches_and_then_removes_old_files() {
         Some("/srv/music-sync/library")
     );
     let kinds: Vec<JobKind> = state.jobs.iter().map(|job| job.kind).collect();
-    assert_eq!(kinds, [JobKind::Import, JobKind::Library]);
+    assert_eq!(kinds, [JobKind::Library]);
     let copied = f.files.copied.lock().unwrap().clone();
     assert!(
         copied
@@ -128,18 +91,7 @@ fn moving_the_library_copies_switches_and_then_removes_old_files() {
 #[test]
 fn a_failed_copy_keeps_the_old_library_in_use() {
     let f = fixture();
-    f.scan(ImportScan {
-        files: vec![audio(
-            "/srv/music/a [youtube-cTpvirQ-hPA].m4a",
-            "aac",
-            128,
-            200,
-            Some(A),
-            "A",
-        )],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    library_track(&f, &audio("a.m4a", "aac", 128, 200, Some(A), "A"));
     *f.files.fail_copy.lock().unwrap() = Some(format!("Tracks/{A}.aac"));
     assert_eq!(
         f.app.move_library(Path::new("/elsewhere")),
@@ -165,28 +117,7 @@ fn a_failed_switch_restores_the_stored_setting() {
 #[test]
 fn files_left_in_the_old_library_are_reported() {
     let f = fixture();
-    f.scan(ImportScan {
-        files: vec![
-            audio(
-                "/srv/music/a [youtube-cTpvirQ-hPA].m4a",
-                "aac",
-                128,
-                200,
-                Some(A),
-                "A",
-            ),
-            audio(
-                "/srv/music/b [youtube-eOA5-AsRKC0].m4a",
-                "aac",
-                128,
-                200,
-                Some(B),
-                "B",
-            ),
-        ],
-        ..ImportScan::default()
-    });
-    f.app.scan_incoming().unwrap();
+    two_tracks(&f);
     *f.files.fail_remove.lock().unwrap() = Some(format!("Tracks/{B}.aac"));
     let moved = f.app.move_library(Path::new("/new")).unwrap();
     assert_eq!((moved.moved, moved.left_behind), (1, 1));

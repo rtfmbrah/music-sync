@@ -18,12 +18,6 @@ sh tests/secret-scan.sh
 
 The test suite is synthetic and offline. Live YouTube and Navidrome checks are opt-in, and they are listed in [acceptance](acceptance.md).
 
-The take-in test that uses real media is ignored by default. Run it inside the Nix shell:
-
-```sh
-nix-shell .nix/shell.nix --run 'cargo test -p music-sync --test cli -- --ignored'
-```
-
 ## Lints
 
 Lints come from `[workspace.lints]` in `Cargo.toml`, which enables clippy pedantic and selected restriction lints, and from `clippy.toml`. These two commands must report no warnings:

@@ -6,8 +6,8 @@ use std::{
 use chrono::Utc;
 use uuid::Uuid;
 
+mod added_files;
 mod covers;
-mod import;
 mod jobs;
 mod library;
 mod locks;
