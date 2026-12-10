@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { Asset } from "@/lib/api"
 import { albumList, folderTree, search, searchIndex, trackSorts, type TrackSort } from "@/lib/library"
+import { useProgressive } from "@/lib/progressive"
 import { useWorkspace } from "@/lib/workspace"
 
 const views = ["tracks", "albums", "tree"] as const
@@ -38,6 +39,7 @@ const filtered = computed(() => search(index.value, term.value))
 // Only the chosen view builds its groups.
 const albums = computed(() => view.value === "albums" ? albumList(filtered.value) : [])
 const tree = computed(() => view.value === "tree" ? folderTree(filtered.value) : null)
+const shownAlbums = useProgressive(() => albums.value)
 
 function setView(value: unknown) {
   if (views.includes(value as View)) view.value = value as View
@@ -86,7 +88,7 @@ function edit(asset: Asset) {
       :description="status.assets.length ? m.tryAnotherSearch : undefined" />
     <LibraryTracks v-else-if="view === 'tracks'" :assets="filtered" :sort="sort" @edit="edit" />
     <div v-else-if="view === 'albums'" class="album-list">
-      <LazyDetails v-for="album in albums" :key="album.name" class="album" :open="albums.length === 1">
+      <LazyDetails v-for="album in shownAlbums" :key="album.name" class="album" :open="albums.length === 1">
         <template #summary>
           <ChevronRight class="folder-chevron" :size="16" aria-hidden="true" />
           <CoverArt :url="album.cover" kind="album" />

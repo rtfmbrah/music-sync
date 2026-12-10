@@ -277,6 +277,8 @@ a.record-title:hover { text-decoration: underline; }
 /* Library */
 .library-tools { display: flex; gap: 1rem; justify-content: space-between; flex-wrap: wrap; margin-bottom: 1rem; }
 .library-search { flex: 1 1 15rem; max-width: 28rem; }
+/* Rows off screen skip layout and paint until they scroll near. */
+.album:not([open]), .folder-node:not([open]) { content-visibility: auto; contain-intrinsic-size: auto 3rem; }
 .album summary, .folder-node summary { display: flex; gap: .625rem; align-items: center; min-height: 3rem; padding: .5rem .875rem; list-style: none; }
 .album summary::-webkit-details-marker, .folder-node summary::-webkit-details-marker { display: none; }
 .album summary:hover, .folder-node summary:hover { background: var(--hover); }

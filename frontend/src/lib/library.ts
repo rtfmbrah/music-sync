@@ -28,8 +28,8 @@ export function folderTree(assets: Asset[]): Folder {
   }
 
   for (const folder of folders.values()) {
-    folder.folders.sort((a, b) => a.name.localeCompare(b.name, locale))
-    folder.assets.sort((a, b) => a.path.localeCompare(b.path, locale))
+    folder.folders.sort((a, b) => collator.compare(a.name, b.name))
+    folder.assets.sort((a, b) => collator.compare(a.path, b.path))
   }
   return root
 }

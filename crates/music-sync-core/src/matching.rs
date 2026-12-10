@@ -38,8 +38,59 @@ pub fn variant_tokens(metadata: &Metadata) -> Vec<String> {
     .collect()
 }
 
+fn is_remaster(word: &str) -> bool {
+    matches!(word, "remaster" | "remastered")
+}
+
+/// Whether a bracket or a part after " - " only notes the release: "(2013 Remaster)",
+/// "- Remastered 2009", "(Single Version)" or "(Mono)" carry the same recording.
+fn release_note(text: &str) -> bool {
+    let words = words(text);
+    words.iter().any(|word| is_remaster(word))
+        || !words.is_empty()
+            && words.iter().all(|word| {
+                matches!(
+                    word.as_str(),
+                    "album" | "single" | "version" | "mono" | "stereo" | "edition" | "deluxe"
+                ) || word.len() == 4 && word.bytes().all(|byte| byte.is_ascii_digit())
+            })
+            && words
+                .iter()
+                .any(|word| !word.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// The title without its release notes, which name the same song.
+fn without_release_notes(title: &str) -> String {
+    let note = release_note;
+    let mut kept = String::new();
+    let mut rest = title;
+    while let Some(start) = rest.find(['(', '[']) {
+        let close = if rest[start..].starts_with('(') {
+            ')'
+        } else {
+            ']'
+        };
+        let Some(length) = rest[start..].find(close) else {
+            break;
+        };
+        let end = start + length + close.len_utf8();
+        kept.push_str(&rest[..start]);
+        if !note(&rest[start..end]) {
+            kept.push_str(&rest[start..end]);
+        }
+        rest = &rest[end..];
+    }
+    kept.push_str(rest);
+    let mut parts = kept.split(" - ");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts
+        .filter(|part| !note(part))
+        .fold(first, |title, part| format!("{title} - {part}"))
+}
+
 fn clean_title(title: &str) -> Vec<String> {
-    let mut result = words(title);
+    let mut result = words(&without_release_notes(title));
+    result.retain(|word| !is_remaster(word));
     for suffix in [
         &["official", "music", "video"][..],
         &["official", "video"],
@@ -527,6 +578,68 @@ mod tests {
         assert!(same_release(
             &remix,
             &found("Nightdrive (Example Remix)", "Someone", Some(201))
+        ));
+    }
+
+    fn song(title: &str, artist: &str, duration: u32) -> Metadata {
+        Metadata {
+            title: title.into(),
+            artist: Some(artist.into()),
+            duration_secs: Some(duration),
+            ..Metadata::default()
+        }
+    }
+
+    #[test]
+    fn a_remaster_note_does_not_hide_the_same_song() {
+        let original = song("Hotel California (Remastered)", "Eagles", 391);
+        for title in [
+            "Hotel California",
+            "Hotel California (2013 Remaster)",
+            "Hotel California - Remastered 2013",
+            "Hotel California [Remastered]",
+        ] {
+            assert!(
+                likely_same_song(&original, &song(title, "Eagles", 391)),
+                "{title}"
+            );
+        }
+        let plain = song("Hotel California", "Eagles", 391);
+        assert!(likely_same_song(
+            &plain,
+            &song("Hotel California (2013 Remaster)", "Eagles", 391)
+        ));
+        assert_eq!(
+            replacement_rank(
+                &original,
+                &song("Hotel California (2013 Remaster)", "Eagles", 391)
+            )
+            .0,
+            0
+        );
+        assert_eq!(title_query(&original), "hotel california");
+        for (original, other) in [
+            ("Hotel California (Single Version)", "Hotel California"),
+            ("Hotel California", "Hotel California (Mono)"),
+            (
+                "Hotel California (Album Version)",
+                "Hotel California - Single Version",
+            ),
+        ] {
+            assert!(
+                likely_same_song(&song(original, "Eagles", 391), &song(other, "Eagles", 391)),
+                "{original} / {other}"
+            );
+        }
+        // A year alone may be part of the song's name.
+        assert!(!likely_same_song(
+            &song("Song (1999)", "Eagles", 200),
+            &song("Song", "Eagles", 200)
+        ));
+        // Other versions stay apart.
+        assert!(!likely_same_song(
+            &original,
+            &song("Hotel California (Live 1977)", "Eagles", 400)
         ));
     }
 }

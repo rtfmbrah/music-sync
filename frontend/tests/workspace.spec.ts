@@ -1188,3 +1188,30 @@ test("shows the shape of the page while it loads", async ({ page }) => {
   await expect(loading).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Play Morning Cut" })).toBeVisible()
 })
+
+test("switches to a long album list at once and adds the rest in steps", async ({ page }) => {
+  await mockApi(page)
+  const assets: Asset[] = Array.from({ length: 900 }, (_, index) => ({
+    id: `W${String(index).padStart(10, "0")}`, title: `Song ${index}`, artist: "Example Artist",
+    album: `Album ${String(index % 300).padStart(3, "0")}`, path: `Albums/${index % 300}/${index}.opus`,
+    cover_url: `/api/library/W${index}/cover?v=1`,
+  }))
+  const requested = new Set<string>()
+  await page.route("**/api/status", route => route.fulfill({ json: { tracks: assets.length, albums: 300, assets,
+    settings: { cookies_configured: true, navidrome_configured: false } } }))
+  await page.route("**/cover?v=1", (route) => {
+    requested.add(new URL(route.request().url()).pathname)
+    return route.fulfill({ contentType: "image/png", body: coverImage })
+  })
+  await page.goto("/#/library")
+  await page.getByRole("button", { name: "Albums" }).click()
+  await expect(page.locator("details.album").first()).toBeVisible()
+  await expect(page.locator("details.album")).toHaveCount(300)
+  await expect(page.locator("details.album").last()).toContainText("Album 299")
+  // Covers far below the screen are not fetched until they scroll near.
+  await expect.poll(() => requested.size).toBeGreaterThan(0)
+  expect(requested.size).toBeLessThan(60)
+  expect(await page.locator("details.album").last().locator("img").count()).toBe(0)
+  await page.locator("details.album").last().scrollIntoViewIfNeeded()
+  await expect(page.locator("details.album").last().locator("img")).toHaveCount(1)
+})
