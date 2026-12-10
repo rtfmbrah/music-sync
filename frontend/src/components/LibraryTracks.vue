@@ -4,6 +4,7 @@ import { defaultRangeExtractor, useWindowVirtualizer, type Range, type VirtualIt
 import { useEventListener, useWindowScroll } from "@vueuse/core"
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from "vue"
 import LibraryItem from "@/components/LibraryItem.vue"
+import ScrollScrubber from "@/components/ScrollScrubber.vue"
 import type { Asset } from "@/lib/api"
 import { trackRows, type TrackSort } from "@/lib/library"
 import { glideTo } from "@/lib/scroll"
@@ -61,6 +62,12 @@ const visible = computed(() => virtualizer.value.getVirtualItems().flatMap((item
   return row ? [{ item, row }] : []
 }))
 
+// The letter at the top of the screen, which the phone's scrubber shows while it drags.
+const stickyLetter = computed(() => {
+  const row = rows.value[sticky.value]
+  return row?.kind === "letter" ? row.letter : undefined
+})
+
 // The next letter pushes the stuck one up instead of sliding under it.
 const { y: scrollY } = useWindowScroll()
 const stickyStyle = computed(() => {
@@ -113,5 +120,6 @@ watch(rows, async () => { await nextTick(); measure() })
     <nav class="letter-index" :aria-label="m.jumpToLetter">
       <button v-for="entry in letters" :key="entry.letter" type="button" :aria-label="m.jumpTo(entry.letter)" @click="jump(entry.index)">{{ entry.letter }}</button>
     </nav>
+    <ScrollScrubber v-if="queue.length > 40" :label="stickyLetter" />
   </div>
 </template>

@@ -40,9 +40,34 @@
 .cover-play:hover .cover-play-icon, .cover-play:focus-visible .cover-play-icon, .cover-play[aria-pressed="true"] .cover-play-icon { opacity: 1; }
 .asset-row[data-current] .record-title { color: var(--primary); }
 
+/* Phones: a handle on the right edge drags through the tracks and names the letter it passes. */
+.scrubber { display: none; }
+.scrubber-thumb { position: absolute; inset-inline-end: 0; top: calc(var(--at, 0) * (100% - 2.75rem)); display: grid; place-items: center; width: 1.75rem; height: 2.75rem;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--popover); color: var(--muted-foreground); box-shadow: 0 4px 12px rgb(0 0 0 / .28);
+  pointer-events: none; touch-action: none; cursor: grab; transition: color var(--duration-fast) var(--ease-out); }
+/* The finger gets a wider target than the thumb shows. */
+.scrubber-thumb::before { content: ""; position: absolute; inset: -.25rem -.25rem -.25rem -1rem; }
+.scrubber-thumb[data-dragging] { color: var(--primary); cursor: grabbing; }
+.scrubber-label { position: absolute; inset-inline-end: calc(100% + .75rem); top: 50%; translate: 0 -50%; display: grid; place-items: center; min-width: 3.5rem; height: 3.5rem; padding-inline: .75rem;
+  border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px rgb(0 0 0 / .28);
+  font-size: var(--text-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 920px) {
   .track-browser { grid-template-columns: minmax(0, 1fr); }
   .letter-index { display: none; }
+  .scrubber { position: fixed; z-index: 25; inset-inline-end: .375rem; top: 4rem; bottom: calc(var(--nav-height) + 5.5rem + env(safe-area-inset-bottom)); display: block; width: 1.75rem;
+    pointer-events: none; opacity: 0; transition: opacity var(--duration-base) var(--ease-out); }
+  .scrubber[data-awake] { opacity: 1; }
+  .scrubber[data-awake] .scrubber-thumb { pointer-events: auto; }
+  .app-shell:has(.player-bar) .scrubber { bottom: calc(var(--nav-height) + var(--player-height) + 5.5rem + env(safe-area-inset-bottom)); }
+
+  /* The view switch floats as a pill above the navigation, within thumb reach. */
+  .library-view-switch { position: fixed; z-index: 29; left: 50%; bottom: calc(var(--nav-height) + .75rem + env(safe-area-inset-bottom)); translate: -50% 0; padding: .25rem; gap: .125rem;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--popover); box-shadow: 0 8px 24px rgb(0 0 0 / .28); }
+  .library-view-switch [data-slot="toggle-group-item"] { height: 2.5rem; padding-inline: .875rem; border: 0; border-radius: 999px; box-shadow: none; }
+  .app-shell:has(.player-bar) .library-view-switch { bottom: calc(var(--nav-height) + var(--player-height) + .75rem + env(safe-area-inset-bottom)); }
+  .workspace:has(.library-view-switch) { padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom)); }
+  .app-shell:has(.player-bar) .workspace:has(.library-view-switch) { padding-bottom: calc(var(--nav-height) + var(--player-height) + 6rem + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 680px) {

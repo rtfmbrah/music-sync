@@ -103,3 +103,45 @@ test("switches to a long album list at once and adds the rest in steps", async (
   await page.locator("details.album").last().scrollIntoViewIfNeeded()
   await expect(page.locator("details.album").last().locator("img")).toHaveCount(1)
 })
+
+test("drags through the tracks on a phone with a handle that names the letter, and switches views from a floating pill", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page)
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  const assets: Asset[] = Array.from({ length: 520 }, (_, index) => ({
+    id: `W${String(index).padStart(10, "0")}`, title: `${letters[index % 26]}ight drive ${index}`, artist: "Example Artist",
+    album: `Album ${index % 20}`, path: `Artists/Example/${index}.opus`,
+  }))
+  await page.route("**/api/status", route => route.fulfill({ json: { tracks: assets.length, albums: 20, assets,
+    settings: { cookies_configured: true, navidrome_configured: false } } }))
+  await page.goto("/#/library")
+  await expect(page.getByRole("button", { name: "Jump to Q" })).toBeHidden()
+  const scrubber = page.locator(".scrubber")
+  // The handle waits out of sight until the page scrolls.
+  await expect(scrubber).toHaveCSS("opacity", "0")
+  await page.mouse.wheel(0, 1200)
+  await expect(scrubber).toHaveAttribute("data-awake")
+
+  const thumb = page.locator(".scrubber-thumb")
+  const box = (await thumb.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + 300, { steps: 6 })
+  const label = page.locator(".scrubber-label")
+  await expect(label).toHaveText(/^[A-Z]$/)
+  const sticky = page.locator(".track-letter[data-sticky] h3")
+  await expect(label).toHaveText((await sticky.textContent())!)
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(2000)
+  await page.mouse.up()
+  await expect(label).toHaveCount(0)
+  await expect(scrubber).not.toHaveAttribute("data-awake")
+
+  // The view switch floats above the navigation and keeps working.
+  const pill = page.getByRole("group", { name: "Library view" })
+  const nav = (await page.locator(".rail-nav").boundingBox())!
+  const pillBox = (await pill.boundingBox())!
+  expect(pillBox.y + pillBox.height).toBeLessThan(nav.y)
+  expect(Math.abs(pillBox.x + pillBox.width / 2 - 195)).toBeLessThan(2)
+  await pill.getByRole("button", { name: "Albums" }).click()
+  await expect(page.locator("details.album")).toHaveCount(20)
+})
