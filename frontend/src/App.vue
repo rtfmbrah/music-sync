@@ -55,7 +55,10 @@ watch(() => route.path, async (path, previous) => {
       <PageNotice v-if="error" tone="error" :title="m.serviceUnavailable">{{ error }}
         <template #action><Button variant="outline" size="sm" @click="refresh">{{ m.retry }}</Button></template>
       </PageNotice>
-      <RouterView />
+      <!-- Keyed by the route, not its parameters, so moving between sources keeps the page. -->
+      <RouterView v-slot="{ Component, route }">
+        <div :key="route.matched[0]?.path" class="page-view"><component :is="Component" /></div>
+      </RouterView>
     </main>
     <MessageBubble />
     <PlayerBar />

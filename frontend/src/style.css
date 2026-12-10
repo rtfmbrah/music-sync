@@ -4,6 +4,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --default-transition-duration: .15s;
+  --default-transition-timing-function: cubic-bezier(.22, 1, .36, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -74,6 +76,7 @@
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
   --duration-fast: .15s;
   --duration-base: .24s;
+  --duration-enter: .32s;
 }
 
 /*
@@ -165,14 +168,14 @@
 .bubble[data-tone="error"] { border-color: color-mix(in oklab, var(--destructive) 40%, var(--border)); }
 .bubble[data-tone="error"] > svg { color: var(--destructive); }
 .bubble-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.bubble-enter-active, .bubble-leave-active { transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .2s cubic-bezier(.22, 1, .36, 1); }
+.bubble-enter-active, .bubble-leave-active { transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out); }
 .bubble-enter-from, .bubble-leave-to { opacity: 0; transform: translateY(.5rem); }
 .page-notice { margin-bottom: 1.25rem; }
 .page-notice[data-tone="error"] > svg { color: var(--destructive); }
 .page-notice [data-slot="alert-description"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .page-notice [data-slot="alert-description"] > p { flex: 1 1 20rem; overflow-wrap: anywhere; }
 .page-notice-action { display: flex; flex-wrap: wrap; gap: .5rem; }
-.text-link, .back-link { display: inline-flex; gap: .35rem; align-items: center; font-weight: 500; text-underline-offset: .2em; transition: color .15s cubic-bezier(.22, 1, .36, 1), text-decoration-color .15s cubic-bezier(.22, 1, .36, 1); }
+.text-link, .back-link { display: inline-flex; gap: .35rem; align-items: center; font-weight: 500; text-underline-offset: .2em; transition: color var(--duration-fast) var(--ease-out), text-decoration-color var(--duration-fast) var(--ease-out); }
 .text-link { color: var(--foreground); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
 .back-link { color: var(--muted-foreground); }
 .text-link:hover { text-decoration-color: currentColor; }
@@ -355,7 +358,7 @@ a.record-title:hover { text-decoration: underline; }
 .album summary:hover, .folder-node summary:hover { background: var(--hover); }
 .album summary strong { flex: 1; font-weight: 550; }
 .album summary span { color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
-.folder-chevron { flex: none; color: var(--muted-foreground); transition: transform .12s ease; }
+.folder-chevron { flex: none; color: var(--muted-foreground); transition: transform var(--duration-base) var(--ease-out); }
 .album[open] > summary .folder-chevron, .folder-node[open] > summary .folder-chevron { transform: rotate(90deg); }
 .album > ul, .folder-node > ul { border-top: 1px solid var(--border); padding-inline-start: clamp(.5rem, 2vw, 1.5rem); }
 .folder-node span { overflow-wrap: anywhere; }
@@ -443,10 +446,12 @@ a.record-title:hover { text-decoration: underline; }
 .review-where { flex: 0 1 auto; max-width: 40%; color: var(--muted-foreground); font-size: var(--text-meta); text-align: end; overflow-wrap: anywhere; }
 
 /* Settings and reports */
-.settings-section, .settings-header { max-width: 46rem; margin-inline: auto; }
+/* Settings start at the same edge as every other page. */
+.settings-section, .settings-header { max-width: 46rem; }
 .settings-section + .settings-section { margin-top: 2.25rem; padding-top: 2.25rem; border-top: 1px solid var(--border); }
 .settings-list { margin-top: .5rem; }
 .settings-list div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; border-bottom: 1px solid var(--border); padding: .5rem 0; }
+.settings-list div:last-child { border-bottom: 0; }
 .settings-list dd { display: flex; align-items: center; gap: .375rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .settings-list dd svg { color: var(--success); }
 .settings-list dd[data-problem], .settings-list dd[data-problem] svg { color: var(--destructive); }
@@ -674,16 +679,16 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
 .lyrics-clock { min-width: 4ch; color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 .lyrics-field { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 /* The panel slides in from the side it sits on; on a phone it rises like a sheet. */
-.lyrics-sheet[data-state="open"] { animation: lyrics-enter .24s cubic-bezier(.22, 1, .36, 1); }
-.lyrics-sheet[data-state="closed"] { animation: lyrics-leave .16s ease-in forwards; }
+.lyrics-sheet[data-state="open"] { animation: lyrics-enter var(--duration-base) var(--ease-out); }
+.lyrics-sheet[data-state="closed"] { animation: lyrics-leave var(--duration-fast) var(--ease-out) forwards; }
 @keyframes lyrics-enter { from { opacity: 0; transform: translateX(2rem); } }
 @keyframes lyrics-leave { to { opacity: 0; transform: translateX(2rem); } }
 @keyframes lyrics-rise { from { transform: translateY(100%); } }
 @keyframes lyrics-drop { to { transform: translateY(100%); } }
 @media (max-width: 920px) {
   .lyrics-sheet { width: 100vw; border: 0; }
-  .lyrics-sheet[data-state="open"] { animation: lyrics-rise .32s cubic-bezier(.32, .72, 0, 1); }
-  .lyrics-sheet[data-state="closed"] { animation: lyrics-drop .22s cubic-bezier(.4, 0, 1, 1) forwards; }
+  .lyrics-sheet[data-state="open"] { animation: lyrics-rise var(--duration-enter) var(--ease-out); }
+  .lyrics-sheet[data-state="closed"] { animation: lyrics-drop var(--duration-base) var(--ease-out) forwards; }
   .lyrics-foot [data-slot="button"] { min-height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -724,3 +729,36 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
 @media (prefers-reduced-motion: reduce) {
   .asset-row[data-focus], .review-card[data-focus], .record-list > li[data-focus] { animation: none; background: color-mix(in oklab, var(--primary) 10%, transparent); }
 }
+
+/* Motion. One curve and three durations: feedback, menus and disclosures, entrances. */
+.rail-link, .source-row, .asset-row, .job-entry > summary, .album summary, .folder-node summary, .letter-index button,
+.review-replace-results li, .review-entry > summary, .folder-crumbs button, .folder-row, .back-link, .track-fold-button {
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.source-tile-cover .cover-art img { transition: filter var(--duration-fast) var(--ease-out); }
+
+/* A disclosure unfolds to its height and folds back, at the pace of the page sections. */
+@supports selector(::details-content) {
+  .job-entry, .album, .folder-node, .review-entry { interpolate-size: allow-keywords; }
+  .job-entry::details-content, .album::details-content, .folder-node::details-content, .review-entry::details-content {
+    block-size: 0; opacity: 0; overflow-y: clip;
+    transition: block-size var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out),
+      content-visibility var(--duration-base) var(--ease-out) allow-discrete;
+  }
+  .job-entry[open]::details-content, .album[open]::details-content, .folder-node[open]::details-content, .review-entry[open]::details-content {
+    block-size: auto; opacity: 1;
+  }
+}
+
+/* Menus, selects and dialogs open on the same curve; they leave faster than they come. */
+[data-slot="dialog-content"], [data-slot="dialog-overlay"], [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
+[data-slot="select-content"], [data-slot="dropdown-menu-content"] {
+  --tw-ease: var(--ease-out);
+  --tw-animation-duration: var(--duration-base);
+}
+[data-slot="select-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"] { --tw-animation-duration: .18s; }
+[data-state="closed"]:is([data-slot$="-content"], [data-slot$="-overlay"]) { --tw-animation-duration: var(--duration-fast); }
+
+/* A page fades in when it opens. Only opacity moves, so fixed action bars stay in place. */
+.page-view { animation: page-in var(--duration-base) var(--ease-out); }
+@keyframes page-in { from { opacity: 0; } }

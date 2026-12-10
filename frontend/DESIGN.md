@@ -134,6 +134,14 @@ The page summary is one sentence under the title, such as "N to decide, N withou
 
 "Choose a replacement" opens a form with three modes in a toggle group, the same group as the cookie import: "YouTube" (a link or video ID, downloaded by the next sync), "Library" (a search of library tracks by title and artist words, showing up to 6 matches with artist and length), and "File" (an audio file from the computer, uploaded with progress). Library and file replacements apply at once and confirm with "Using X.". Escape also closes the form, and focus returns to the button that opened it. A deleted video shows "Listed after `<title>`" and no hint text. Its empty original row is hidden, and it has no search. The page shows no thumbnails. Only the YouTube mode contacts YouTube.
 
+## Motion
+
+One easing curve is used everywhere: `cubic-bezier(.22, 1, .36, 1)`, exposed as `--ease-out`. It comes from the vendored unslop motion tokens. Durations are `--duration-fast` (.15s) for hover, press, and toggles, `--duration-base` (.24s) for disclosures, sections, dialogs, and page changes, and `--duration-enter` (.32s) for the phone lyrics sheet. Selects and dropdown menus open in .18s, and overlays leave in .15s. The `@theme` block sets Tailwind's default transition duration and timing function to the same values. tw-animate overlays take the curve through `--tw-ease` and `--tw-animation-duration`. The only exception is the sync icon's double turn, which keeps its own ease-in-out curve.
+
+Disclosures (`<details>` in Activity jobs, Library albums and folders, and Review entries) unfold to their height and fold back with opacity, using `::details-content` with `interpolate-size: allow-keywords` where the browser supports it. Elsewhere they open at once. Their chevrons turn at the same pace. `LazyDetails` renders its body on the click that opens it and keeps the body after closing, so the fold can animate. Hover surfaces (rail links, rows, summaries, crumbs, the letter index, and fold buttons) change colour and background over the fast duration. Buttons scale to .98 while pressed. Progress bars tween over 400 ms.
+
+A page fades in when it opens, using opacity only, so the fixed action bars on phones stay in place. The page wrapper is keyed by the route record, not by its parameters, so moving between sources keeps the page. Reduced motion turns all of this off through the global rule.
+
 ## Icons
 
 `RefreshCw` (two arrows turning into each other) always means sync. `RotateCw` means reload or refresh data. Never use Play or Download icons for sync. When a sync button is pressed, its RefreshCw icon (class `sync-icon`) turns twice in 0.9 s with cubic-bezier(.65, 0, .35, 1), a slow start, a fast middle, and a slow stop. Reduced motion turns this off. [Lucide icons](https://lucide.dev/icons/)
