@@ -3,21 +3,28 @@
 .lyrics-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: 1rem 1rem .75rem 1.25rem; border-bottom: 1px solid var(--border); }
 .lyrics-head .record-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lyrics-tools { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1.25rem .25rem; }
-.lyrics-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem 1.25rem 2rem; }
+.lyrics-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 2rem;
+  mask-image: linear-gradient(to bottom, transparent, #000 1.5rem, #000 calc(100% - 3rem), transparent); }
 .lyric-lines { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
-/* Synced lines: the time in the margin, the line being sung in full colour. */
-.lyric-line { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: .75rem; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; border: 0; border-radius: var(--radius); background: none; color: var(--muted-foreground); font-size: 1.05rem; line-height: 1.5; text-align: start; cursor: pointer; transition: color .15s ease; }
+/* Synced lines: the time in the margin, the line being sung in full colour. A line lights up
+   and fades back slowly, and grows a touch, without changing its width, so nothing reflows. */
+.lyric-line { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: .75rem; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; border: 0; border-radius: var(--radius); background: none;
+  color: color-mix(in oklab, var(--foreground) 42%, transparent); font-size: 1.05rem; line-height: 1.5; text-align: start; cursor: pointer;
+  transition: color var(--duration-lyric, var(--duration-fast)) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+button.lyric-line { --duration-lyric: .6s; font-size: 1.2rem; font-weight: 600; line-height: 1.4; }
+button.lyric-line .lyric-text { display: block; transform: scale(.96); transform-origin: 0 50%; transition: transform var(--duration-lyric) var(--ease-out); }
 .lyric-line:hover { background: var(--secondary); color: var(--foreground); }
 .lyric-line:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.lyric-line[aria-current="true"] { color: var(--foreground); font-weight: 600; }
-.lyric-time { color: var(--muted-foreground); font-size: var(--text-meta); font-weight: 400; font-variant-numeric: tabular-nums; }
+.lyric-line[aria-current="true"] { color: var(--foreground); }
+.lyric-line[aria-current="true"] .lyric-text { transform: none; }
+.lyric-time { color: var(--muted-foreground); font-size: var(--text-meta); font-weight: 400; font-variant-numeric: tabular-nums; transition: color var(--duration-lyric, .15s) var(--ease-out); }
 .lyric-line[aria-current="true"] .lyric-time { color: var(--primary); }
 /* Plain lyrics read like a lyric sheet: no margin, verses kept apart. */
 p.lyric-line { display: block; width: auto; margin: 0; padding: .125rem 0; color: var(--foreground); cursor: auto; }
 p.lyric-line:hover { background: none; }
 p.lyric-line[data-blank="true"] { height: 1rem; }
 /* A line still without a time in half-synced lyrics keeps the margin of its neighbours. */
-p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; color: var(--muted-foreground); }
+p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; color: var(--muted-foreground); font-size: 1.2rem; font-weight: 600; line-height: 1.4; }
 .lyrics-empty { display: grid; justify-items: start; gap: .5rem; padding-top: 1.5rem; }
 .lyrics-empty-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .lyrics-edit { display: flex; flex-direction: column; gap: .5rem; padding-bottom: 1rem; overflow: hidden; }

@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
 import { clockTime, closeLyrics, lineAt, lyricsPanel, parseLyrics, stampLine } from "@/lib/lyrics"
 import { current, player, playFrom, toggle } from "@/lib/player"
+import { glide } from "@/lib/scroll"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
 const { status, report, refresh } = useWorkspace()
@@ -93,11 +94,15 @@ function discard() {
 // Synced lyrics follow the song, unless the user scrolled the list in the last few seconds.
 let followPausedUntil = 0
 function pauseFollow() { followPausedUntil = Date.now() + 4000 }
+// The line being sung settles a third of the way down, so the next lines stay in view.
 watch(active, async (index) => {
   if (index < 0 || mode.value !== "read" || Date.now() < followPausedUntil) return
   await nextTick()
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  lineElements.value[index]?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" })
+  const line = lineElements.value[index]
+  const box = line?.closest<HTMLElement>(".lyrics-body")
+  if (!line || !box) return
+  const offset = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+  glide(box, Math.max(0, offset - box.clientHeight / 3 + line.offsetHeight / 2))
 })
 
 function playLine(seconds: number | null) {

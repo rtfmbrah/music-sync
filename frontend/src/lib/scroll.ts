@@ -1,12 +1,18 @@
 import { nextTick, reactive, watch, type Ref } from "vue"
 
-/** Scrolls the window to `top` with an ease-in-out curve. A wheel, touch or key press from the
- * owner stops it, and reduced motion jumps straight there. */
-export function glideTo(top: number) {
-  const start = window.scrollY
+type Scroller = Window | HTMLElement
+const running = new WeakMap<Scroller, () => void>()
+const position = (target: Scroller) => target instanceof Window ? target.scrollY : target.scrollTop
+
+/** Scrolls the window, or a scroll box, to `top` with an ease-in-out curve. A new glide of the
+ * same target takes over from where the last one is; a wheel, touch or key press from the owner
+ * stops it, and reduced motion jumps straight there. */
+export function glide(target: Scroller, top: number) {
+  running.get(target)?.()
+  const start = position(target)
   const distance = top - start
   if (Math.abs(distance) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    window.scrollTo({ top })
+    target.scrollTo({ top })
     return
   }
   // Long jumps take a little longer, but never so long that the list feels slow.
@@ -15,17 +21,28 @@ export function glideTo(top: number) {
   let frame = 0
   const stop = () => {
     cancelAnimationFrame(frame)
-    for (const type of ["wheel", "touchstart", "keydown"] as const) removeEventListener(type, stop)
+    running.delete(target)
+    target.removeEventListener("wheel", stop)
+    target.removeEventListener("touchstart", stop)
+    removeEventListener("keydown", stop)
   }
-  for (const type of ["wheel", "touchstart", "keydown"] as const) addEventListener(type, stop, { passive: true })
+  target.addEventListener("wheel", stop, { passive: true })
+  target.addEventListener("touchstart", stop, { passive: true })
+  addEventListener("keydown", stop, { passive: true })
+  running.set(target, stop)
   const step = (now: number) => {
     const t = Math.min(1, (now - began) / duration)
     const eased = t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
-    window.scrollTo({ top: start + distance * eased })
+    target.scrollTo({ top: start + distance * eased })
     if (t < 1) frame = requestAnimationFrame(step)
     else stop()
   }
   frame = requestAnimationFrame(step)
+}
+
+/** Scrolls the window to `top`, as {@link glide} does. */
+export function glideTo(top: number) {
+  glide(window, top)
 }
 
 /** Follows the end of a growing scroll box, like a log, until the owner scrolls away from it;

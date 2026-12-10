@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { mockApi } from "./support/api"
+import { mockApi, silentWav } from "./support/api"
 
 test("plays a library track from its cover and keeps playing across pages", async ({ page }) => {
   await mockApi(page)
@@ -132,4 +132,47 @@ test("keeps a long artist list on one line in the player", async ({ page }) => {
     await expect(meta).toHaveCSS("white-space", "nowrap")
     expect((await meta.boundingBox())!.height).toBeLessThan(24)
   }
+})
+
+test("glides to the sung line and lets lines light up and fade back instead of switching", async ({ page }) => {
+  // A line every five seconds of a four-minute song, so the sung line holds while the test looks.
+  const clock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}.00`
+  const lines = Array.from({ length: 40 }, (_, index) => `[${clock(index * 5)}]Line ${index + 1}`).join("\n")
+  await mockApi(page, { lyrics: lines })
+  // Served in ranges, as the service does, so the page can seek in it.
+  const audio = silentWav(240)
+  await page.route("**/api/library/AAAAAAA0001/audio", (route) => {
+    const start = Number(/bytes=(\d+)-/.exec(route.request().headers().range ?? "")?.[1] ?? 0)
+    return route.fulfill({ status: 206, contentType: "audio/wav", body: audio.subarray(start),
+      headers: { "accept-ranges": "bytes", "content-range": `bytes ${start}-${audio.length - 1}/${audio.length}` } })
+  })
+  await page.goto("/#/library")
+  await page.getByRole("button", { name: "Play Morning Cut" }).click()
+  await page.getByRole("region", { name: "Player" }).getByRole("button", { name: "Show lyrics" }).click()
+  const sheet = page.getByRole("dialog", { name: "Morning Cut" })
+  const body = sheet.locator(".lyrics-body")
+  const target = sheet.getByRole("button", { name: /Line 30$/ })
+  await expect(target).toBeAttached()
+  // A click from the page itself, so the test does not scroll the line into view first.
+  await target.evaluate(element => (element as HTMLElement).click())
+  await expect(target).toHaveAttribute("aria-current", "true")
+  await page.waitForTimeout(90)
+  const midway = await body.evaluate(element => element.scrollTop)
+  expect(midway).toBeGreaterThan(0)
+  await page.waitForTimeout(900)
+  const settled = await body.evaluate(element => element.scrollTop)
+  expect(settled).toBeGreaterThan(midway)
+  // The sung line rests about a third of the way down the panel.
+  const place = await target.evaluate(element => {
+    const box = element.closest(".lyrics-body")!.getBoundingClientRect()
+    const line = element.getBoundingClientRect()
+    return (line.top + line.height / 2 - box.top) / box.height
+  })
+  expect(place).toBeGreaterThan(.25)
+  expect(place).toBeLessThan(.42)
+  // Colour and scale ease over time; the weight stays, so the line does not reflow.
+  const motion = await target.evaluate(element => ({ line: getComputedStyle(element).transitionDuration, text: getComputedStyle(element.querySelector(".lyric-text")!).transitionProperty, weight: getComputedStyle(element).fontWeight }))
+  expect(motion.line).toContain("0.6s")
+  expect(motion.text).toBe("transform")
+  expect(motion.weight).toBe("600")
 })
