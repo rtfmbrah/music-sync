@@ -2,6 +2,8 @@
 
 Music Sync reads its settings from environment variables. The defaults work for most setups. A value that is not set uses the default shown below.
 
+The Web UI can set most of these values too, on Settings → Connections and Settings → Library. Each value is read in this order: the environment variable, then the stored setting, then the default. An empty variable counts as unset. Stored settings live in `<state>/settings.json` with mode 0600. The file rejects unknown keys. Pacing values set in the UI are checked against their minimums: pace seconds at least 5, hourly budget at least 1, and cooldown seconds at least 60. A value set by an environment variable cannot be changed in the UI, and the UI reports that. Passwords and tokens are not kept in `settings.json`. See [security](security.md#navidrome-publishing). The loader is in `crates/music-sync/src/config.rs` (`var` module and `Config::load`), and the stored settings are in `crates/music-sync/src/stored.rs`.
+
 ## Paths
 
 | Variable | Default and purpose |
