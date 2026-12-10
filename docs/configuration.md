@@ -35,6 +35,7 @@ Music Sync reads its settings from environment variables. The defaults work for 
 | --- | --- |
 | `MUSIC_SYNC_LRCLIB` | On. Set to `0` to disable the LRCLIB lyrics lookup. |
 | `MUSIC_SYNC_DEEZER` | On. Set to `0` to disable the Deezer cover and genre lookup. |
+| `MUSIC_SYNC_YTMUSIC_API` | On. Set to `0` to read everything through yt-dlp, as before. |
 | `MUSIC_SYNC_PLAYLIST_FILES` | On. Set to `0` to stop writing `_playlists` files. |
 
 ## Web

@@ -112,6 +112,11 @@ pub(crate) struct Library {
     pub(super) video_searches: Mutex<Vec<String>>,
     /// The audio fingerprint a download of each video yields; none by default.
     pub(super) prints: Mutex<BTreeMap<String, Vec<u32>>>,
+    /// Whether playlists and videos are read from a web API first, and what it was asked.
+    pub(super) browses: Mutex<bool>,
+    pub(super) browse_calls: Mutex<Vec<String>>,
+    pub(super) browse_failures: Mutex<BTreeMap<String, Error>>,
+    pub(super) inspect_calls: Mutex<Vec<String>>,
     /// Whether a download reuses the inspection before it, as the yt-dlp adapter's does.
     pub(super) reuses_inspection: Mutex<bool>,
     /// What the owner does while the next download runs.
@@ -165,6 +170,7 @@ impl Acquirer for Library {
     }
 
     fn inspect(&self, id: &str) -> Result<Recording> {
+        self.inspect_calls.lock().unwrap().push(id.into());
         self.inspected
             .lock()
             .unwrap()
@@ -195,6 +201,26 @@ impl Acquirer for Library {
             ]);
         }
         Ok(vec![released(B, query.trim())])
+    }
+
+    fn browses(&self) -> bool {
+        *self.browses.lock().unwrap()
+    }
+
+    fn browse_playlist(&self, id: &str) -> Result<Snapshot> {
+        self.browse_calls.lock().unwrap().push(id.into());
+        if let Some(error) = self.browse_failures.lock().unwrap().get(id) {
+            return Err(*error);
+        }
+        self.playlist(id)
+    }
+
+    fn browse_track(&self, id: &str) -> Result<Recording> {
+        self.browse_calls.lock().unwrap().push(id.into());
+        if let Some(error) = self.browse_failures.lock().unwrap().get(id) {
+            return Err(*error);
+        }
+        Ok(released(id, id))
     }
 
     fn reuses_inspection(&self, _: &str) -> bool {

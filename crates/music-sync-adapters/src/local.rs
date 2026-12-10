@@ -9,7 +9,7 @@ use std::{
 use music_sync_app::ports::{Error, Result};
 use reqwest::{blocking::Client, redirect::Policy};
 
-use crate::youtube::{Youtube, YoutubeError};
+use crate::youtube::{Youtube, YoutubeError, YoutubeMusic};
 
 mod acquire;
 mod files;
@@ -29,6 +29,7 @@ pub struct Tools {
 
 pub struct Media {
     youtube: Youtube,
+    music: Option<YoutubeMusic>,
     ffprobe: PathBuf,
     images: Client,
     roots: RwLock<Roots>,
@@ -69,6 +70,7 @@ impl Media {
         };
         Ok(Self {
             youtube: Youtube::new(tools.yt_dlp, tools.ffmpeg, tools.fpcalc, cookies),
+            music: None,
             ffprobe: crate::youtube::resolve_tool(tools.ffprobe),
             images,
             roots: RwLock::new(roots),
@@ -78,6 +80,16 @@ impl Media {
             deezer,
             playlist_files: false,
         })
+    }
+
+    /// Reads playlists and track details from YouTube Music's web API first.
+    pub fn with_youtube_music(mut self, enabled: bool) -> Result<Self> {
+        self.music = if enabled {
+            Some(YoutubeMusic::new().map_err(provider)?)
+        } else {
+            None
+        };
+        Ok(self)
     }
 
     /// Keeps one M3U file per playlist in the library's `_playlists` folder.
@@ -144,5 +156,6 @@ fn provider(error: YoutubeError) -> Error {
         YoutubeError::Temporary => Error::Temporary,
         YoutubeError::ToolUnavailable | YoutubeError::InvalidResponse => Error::Tool,
         YoutubeError::TooLarge => Error::TooLarge,
+        YoutubeError::Partial => Error::Incomplete,
     }
 }

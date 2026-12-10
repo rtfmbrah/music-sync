@@ -15,7 +15,7 @@ use reqwest::Url;
 
 use super::Media;
 use super::files::{existing, track_id};
-use crate::youtube::Track;
+use crate::youtube::{Playlist, Track};
 
 const MAX_COVER: usize = 6 * 1024 * 1024;
 
@@ -107,6 +107,17 @@ impl Media {
         }
         Ok(None)
     }
+
+    /// Looks up lyrics for a recording that came without them. A failed lookup leaves the
+    /// track to the lyrics step of a later sync.
+    fn with_lyrics(&self, mut recording: Recording) -> Recording {
+        if recording.metadata.lyrics.is_none()
+            && let Some(lookup) = &self.lyrics
+        {
+            recording.metadata.lyrics = lookup.lookup(&recording.metadata).ok().flatten();
+        }
+        recording
+    }
 }
 
 impl Acquirer for Media {
@@ -115,38 +126,35 @@ impl Acquirer for Media {
             .youtube
             .playlist(id)
             .map_err(|error| self.failed("Reading playlist", id, error))?;
-        Ok(Snapshot {
-            title: playlist.title,
-            cover: playlist.thumbnail,
-            complete: playlist.complete,
-            hidden_unavailable: playlist.hidden_unavailable,
-            tracks: playlist
-                .entries
-                .into_iter()
-                .map(|entry| ListedTrack {
-                    occurrence_id: entry.occurrence_id,
-                    video_id: entry.video_id,
-                    title: entry.title,
-                    channel: entry.channel,
-                    duration_secs: entry.duration_secs,
-                })
-                .collect(),
-        })
+        Ok(snapshot(playlist))
     }
 
     fn inspect(&self, id: &str) -> Result<Recording> {
-        let mut recording = recording(
-            self.youtube
-                .inspect(id)
-                .map_err(|error| self.failed("Reading video", id, error))?,
-        );
-        if recording.metadata.lyrics.is_none()
-            && let Some(lookup) = &self.lyrics
-        {
-            // A failed lookup leaves the track to the lyrics step of a later sync.
-            recording.metadata.lyrics = lookup.lookup(&recording.metadata).ok().flatten();
-        }
-        Ok(recording)
+        let track = self
+            .youtube
+            .inspect(id)
+            .map_err(|error| self.failed("Reading video", id, error))?;
+        Ok(self.with_lyrics(recording(track)))
+    }
+
+    fn browses(&self) -> bool {
+        self.music.is_some()
+    }
+
+    fn browse_playlist(&self, id: &str) -> Result<Snapshot> {
+        let music = self.music.as_ref().ok_or(Error::Tool)?;
+        let playlist = music
+            .playlist(id)
+            .map_err(|error| self.failed("Reading playlist from YouTube Music", id, error))?;
+        Ok(snapshot(playlist))
+    }
+
+    fn browse_track(&self, id: &str) -> Result<Recording> {
+        let music = self.music.as_ref().ok_or(Error::Tool)?;
+        let track = music
+            .track(id)
+            .map_err(|error| self.failed("Reading video from YouTube Music", id, error))?;
+        Ok(self.with_lyrics(recording(track)))
     }
 
     fn search(&self, query: &str) -> Result<Vec<Recording>> {
@@ -367,6 +375,26 @@ pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
         Some("image/webp")
     } else {
         None
+    }
+}
+
+fn snapshot(playlist: Playlist) -> Snapshot {
+    Snapshot {
+        title: playlist.title,
+        cover: playlist.thumbnail,
+        complete: playlist.complete,
+        hidden_unavailable: playlist.hidden_unavailable,
+        tracks: playlist
+            .entries
+            .into_iter()
+            .map(|entry| ListedTrack {
+                occurrence_id: entry.occurrence_id,
+                video_id: entry.video_id,
+                title: entry.title,
+                channel: entry.channel,
+                duration_secs: entry.duration_secs,
+            })
+            .collect(),
     }
 }
 

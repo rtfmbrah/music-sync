@@ -185,7 +185,7 @@ impl App {
         songs.sort_by_key(|song| replacement_rank(&title_only, &song.metadata).0);
         let mut found = Vec::new();
         for song in songs.into_iter().take(2) {
-            match self.paced(state, || self.media.inspect(&song.id)) {
+            match self.read_track(state, &song.id) {
                 Ok(recording) if likely_same_song(metadata, &recording.metadata) => {
                     found.push(recording);
                 }

@@ -26,6 +26,8 @@ The request guard in `crates/music-sync/src/web/guard.rs` (`local_request`, `on_
 
 Uploaded replacement files are accepted up to 2 GiB on their route only; other web routes keep a 2 MB body limit. The server streams an upload into a private temporary folder, `<state>/uploads/` with mode 0700, and removes the folder afterwards. Only the extension of the client's file name is kept, so the name is never used as a path. The folder must hold exactly one audio file.
 
+The YouTube Music web API client sends no cookies and no `Authorization` or account headers. Its errors and notes never contain response text. See [architecture](architecture.md) for the fallback rules.
+
 ### Container hardening
 
 `.github/workflows/image.yml` builds the image on every push to `main` and on manual dispatch, then pushes it to GitHub Container Registry. Every action is pinned by commit SHA. The workflow's default permission is `contents: read`, and the job uses `GITHUB_TOKEN` with `packages: write` only. Checkout does not persist credentials.

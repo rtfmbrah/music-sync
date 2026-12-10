@@ -257,7 +257,7 @@ impl App {
     /// Reads the playlist from YouTube into `source`. False when the owner removed or relinked
     /// the source meanwhile.
     fn read_upstream(&self, state: &mut State, source: &mut Source) -> Result<bool> {
-        let snapshot = self.paced(state, || self.media.playlist(&source.provider_id))?;
+        let snapshot = self.read_playlist(state, &source.provider_id)?;
         if !still_listed(state, source) {
             return Ok(false);
         }

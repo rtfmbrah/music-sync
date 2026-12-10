@@ -1,10 +1,13 @@
 //! Jobs, the schedule and the pacing of provider requests.
 
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{
+    sync::{PoisonError, atomic::Ordering},
+    time::{Duration, Instant},
+};
 
 use chrono::Utc;
 
-use crate::model::{Continuation, Job, JobKind, Schedule, State};
+use crate::model::{Continuation, Job, JobKind, Recording, Schedule, Snapshot, State};
 use crate::ports::{Error, Result};
 use crate::{App, epoch, stamp};
 
@@ -203,6 +206,54 @@ impl App {
         self.paced_as(state, false, call)
     }
 
+    /// Reads a playlist from the web API, or with the downloader when that fails.
+    pub(crate) fn read_playlist(&self, state: &mut State, id: &str) -> Result<Snapshot> {
+        if self.media.browses() {
+            match self.browsed(state, || self.media.browse_playlist(id)) {
+                Err(error) if falls_back(error) => {}
+                result => return result,
+            }
+        }
+        self.paced(state, || self.media.playlist(id))
+    }
+
+    /// Reads a video's details from the web API, or with the downloader when that fails. A
+    /// track already found unavailable goes to the downloader at once: only it tells why, and
+    /// a replacement search depends on that answer.
+    pub(crate) fn read_track(&self, state: &mut State, id: &str) -> Result<Recording> {
+        if self.media.browses() && !state.unavailable_tracks.contains_key(id) {
+            match self.browsed(state, || self.media.browse_track(id)) {
+                Err(error) if falls_back(error) => {}
+                result => return result,
+            }
+        }
+        self.paced(state, || self.media.inspect(id))
+    }
+
+    /// Paces a call to the web API. It keeps a shorter gap of its own and spends none of the
+    /// hourly budget, which counts downloader runs, but it honours and starts cooldowns.
+    fn browsed<T>(&self, state: &mut State, call: impl FnOnce() -> Result<T>) -> Result<T> {
+        if state.cooldown_until > epoch() {
+            return Err(Error::ProviderBackoff(state.cooldown_until));
+        }
+        self.paced_calls.fetch_add(1, Ordering::Relaxed);
+        let result = self.unlocked(state, || {
+            let mut last = self
+                .last_browse
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            // An eighth of the downloader's gap: one second with the default of eight.
+            let gap = self.pacing.minimum_interval / 8;
+            if let Some(wait) = last.and_then(|at| gap.checked_sub(at.elapsed())) {
+                std::thread::sleep(wait);
+            }
+            let result = call();
+            *last = Some(Instant::now());
+            result
+        })?;
+        self.after_call(state, result)
+    }
+
     fn paced_as<T>(
         &self,
         state: &mut State,
@@ -256,6 +307,12 @@ impl App {
         }
         result
     }
+}
+
+/// Whether a failed web API call is retried with the downloader. Pauses and storage
+/// failures are not: the downloader would meet the same limit or the same disk.
+fn falls_back(error: Error) -> bool {
+    !(error.pauses_sync() || matches!(error, Error::Storage | Error::Busy))
 }
 
 /// When a schedule with this interval runs next.

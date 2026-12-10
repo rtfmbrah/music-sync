@@ -29,6 +29,7 @@ impl Sandbox {
             // Lyrics and cover lookups are on by default; tests stay offline.
             .env("MUSIC_SYNC_LRCLIB", "0")
             .env("MUSIC_SYNC_DEEZER", "0")
+            .env("MUSIC_SYNC_YTMUSIC_API", "0")
             .current_dir(self.dir.path())
             .args(arguments);
         command

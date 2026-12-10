@@ -16,6 +16,10 @@ use music_sync_app::{
 };
 use std::sync::Arc;
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is one environment variable"
+)]
 pub struct Config {
     pub state: PathBuf,
     /// The configured default library; a directory chosen in Settings or the CLI overrides it.
@@ -30,6 +34,8 @@ pub struct Config {
     pub navidrome: Option<String>,
     pub lyrics: bool,
     pub deezer: bool,
+    /// Read playlists and track details from YouTube Music's web API before yt-dlp.
+    pub youtube_music: bool,
     /// One M3U file per playlist in the library's `_playlists` folder, for Navidrome.
     pub playlist_files: bool,
 }
@@ -64,6 +70,7 @@ impl Config {
                 .filter(|value| !value.is_empty()),
             lyrics: env::var("MUSIC_SYNC_LRCLIB").as_deref() != Ok("0"),
             deezer: env::var("MUSIC_SYNC_DEEZER").as_deref() != Ok("0"),
+            youtube_music: env::var("MUSIC_SYNC_YTMUSIC_API").as_deref() != Ok("0"),
             playlist_files: env::var("MUSIC_SYNC_PLAYLIST_FILES").as_deref() != Ok("0"),
         })
     }
@@ -137,6 +144,7 @@ impl Config {
             self.lyrics,
             self.deezer,
         )?
+        .with_youtube_music(self.youtube_music)?
         .with_playlist_files(self.playlist_files)
         .with_youtube_cache(youtube_cache)
     }

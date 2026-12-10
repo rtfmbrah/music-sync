@@ -19,7 +19,7 @@ impl App {
         if self.keep_existing(state, original, selected.clone())? {
             return Ok(());
         }
-        let recording = match self.paced(state, || self.media.inspect(&selected)) {
+        let recording = match self.read_track(state, &selected) {
             Ok(recording) => recording,
             Err(Error::Unavailable) => {
                 if let Some(chosen) = &approved {
@@ -129,7 +129,7 @@ impl App {
             if !plausible_replacement(&recording.metadata, &item.metadata) {
                 continue;
             }
-            match self.paced(state, || self.media.inspect(&item.id)) {
+            match self.read_track(state, &item.id) {
                 Ok(candidate)
                     if candidate.album_audio
                         && verified_album(&recording.metadata, &candidate.metadata) =>
@@ -149,7 +149,7 @@ impl App {
     /// provider has none. Owner edits still apply when the file is retagged. A new album
     /// brings a new cover if this service chose the old one, and a new single check.
     fn refresh_metadata(&self, state: &mut State, id: &str) -> Result<()> {
-        let recording = match self.paced(state, || self.media.inspect(id)) {
+        let recording = match self.read_track(state, id) {
             Ok(recording) => Some(recording),
             Err(error) if error.pauses_sync() || error == Error::Storage => return Err(error),
             Err(Error::Unavailable | Error::Invalid) => None,

@@ -134,6 +134,19 @@ pub trait Acquirer: Send + Sync {
     fn search_songs(&self, _query: &str) -> Result<Vec<Recording>> {
         Ok(Vec::new())
     }
+    /// Whether `browse_playlist` and `browse_track` read a light web API. The sync then asks
+    /// it first and starts the downloader only when it fails.
+    fn browses(&self) -> bool {
+        false
+    }
+    /// The playlist as the web API lists it. Fails unless the listing is complete.
+    fn browse_playlist(&self, _id: &str) -> Result<Snapshot> {
+        Err(Error::Tool)
+    }
+    /// What the web API knows about a video.
+    fn browse_track(&self, _id: &str) -> Result<Recording> {
+        Err(Error::Tool)
+    }
     fn acquire(&self, recording: &Recording) -> Result<(String, Vec<u32>)>;
     /// Whether acquiring `id` now reuses what `inspect` just fetched, so the download asks
     /// the provider for media only. Such a download does not count against the hourly budget.

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 mod cookies;
+mod music;
 mod output;
 mod process;
 mod tags;
@@ -17,6 +18,7 @@ mod tags;
 mod tests;
 pub use cookies::rejection_marker;
 use cookies::{copy_cookie, note_sign_in, persist_rotated_cookies};
+pub use music::YoutubeMusic;
 pub(crate) use output::json;
 use output::{
     download_path, hidden_unavailable, parse_playlist, parse_track, partial_warning,
@@ -66,6 +68,8 @@ pub enum YoutubeError {
     ToolUnavailable,
     InvalidResponse,
     TooLarge,
+    /// A listing came back without some of its entries.
+    Partial,
 }
 
 impl fmt::Display for YoutubeError {
@@ -80,8 +84,9 @@ impl fmt::Display for YoutubeError {
             Self::Timeout => "the media operation timed out",
             Self::Temporary => "the media operation failed and may be retried",
             Self::ToolUnavailable => "a required media tool could not be started",
-            Self::InvalidResponse => "the media tool returned an invalid response",
+            Self::InvalidResponse => "YouTube or the media tool returned an invalid response",
             Self::TooLarge => "the audio is larger than the download limit",
+            Self::Partial => "the listing was incomplete",
         })
     }
 }

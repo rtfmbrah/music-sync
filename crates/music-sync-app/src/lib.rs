@@ -1,6 +1,6 @@
 use std::{
-    sync::{Arc, atomic::AtomicU64},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex, atomic::AtomicU64},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use chrono::Utc;
@@ -38,6 +38,8 @@ pub struct App {
     events: Arc<dyn Events>,
     pacing: Pacing,
     paced_calls: Arc<AtomicU64>,
+    /// When the web API was last asked; its calls keep their own short gap.
+    last_browse: Arc<Mutex<Option<Instant>>>,
 }
 
 impl App {
@@ -60,6 +62,7 @@ impl App {
                 ..pacing
             },
             paced_calls: Arc::new(AtomicU64::new(0)),
+            last_browse: Arc::new(Mutex::new(None)),
         }
     }
 

@@ -104,7 +104,7 @@ pub(super) fn parse_playlist(
     })
 }
 
-fn image_url(value: &Value) -> Option<String> {
+pub(super) fn image_url(value: &Value) -> Option<String> {
     let raw = value.as_str().filter(|url| url.len() <= 4096)?;
     let url = Url::parse(raw).ok()?;
     if url.scheme() != "https"
@@ -199,7 +199,7 @@ pub(super) fn parse_track(response: &Value) -> Result<Track, YoutubeError> {
     })
 }
 
-fn is_variant(title: &str) -> bool {
+pub(super) fn is_variant(title: &str) -> bool {
     let title = title.to_lowercase();
     [
         "radio edit",

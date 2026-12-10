@@ -579,3 +579,109 @@ fn a_download_reusing_its_inspection_spends_no_budget_but_honours_throttling() {
     assert_eq!(paused.status, "cooldown");
     assert!(app.snapshot().unwrap().cooldown_until > 0);
 }
+
+fn browsing_app(media: &Arc<Library>, store: &Arc<InMemory>, budget: usize) -> App {
+    *media.browses.lock().unwrap() = true;
+    App::new(
+        store.clone(),
+        media.clone(),
+        Arc::new(NoFiles),
+        None,
+        Arc::new(IgnoreEvents),
+        Pacing {
+            minimum_interval: Duration::ZERO,
+            hourly_requests: budget,
+            cooldown: Duration::from_secs(60),
+        },
+    )
+}
+
+#[test]
+fn web_api_reads_spend_no_budget_and_failures_fall_back_to_the_downloader() {
+    let media = Arc::new(Library::default());
+    let store = Arc::new(InMemory::default());
+    let app = browsing_app(&media, &store, 3);
+    let id = subscribe(&app, "PLbrowse");
+    media.set_playlist("PLbrowse", &[A, B], true);
+    // Only the two downloads count.
+    assert_eq!(app.sync(Some(id)).unwrap().status, "complete");
+    assert_eq!(*media.browse_calls.lock().unwrap(), ["PLbrowse", A, B]);
+    assert!(media.inspect_calls.lock().unwrap().is_empty());
+    assert_eq!(app.snapshot().unwrap().request_times.len(), 2);
+
+    // A failed web read costs one counted downloader read instead.
+    store.0.lock().unwrap().request_times.clear();
+    media.set_playlist("PLbrowse", &[A, B, C], true);
+    media.browse_failures.lock().unwrap().extend([
+        ("PLbrowse".to_owned(), Error::Incomplete),
+        (C.to_owned(), Error::Tool),
+    ]);
+    assert_eq!(app.sync(Some(id)).unwrap().status, "complete");
+    assert_eq!(*media.inspect_calls.lock().unwrap(), [C]);
+    assert_eq!(*media.downloaded.lock().unwrap(), [A, B, C]);
+    // The playlist read, the inspection and the download.
+    assert_eq!(app.snapshot().unwrap().request_times.len(), 3);
+}
+
+#[test]
+fn a_throttled_web_read_starts_a_cooldown_instead_of_falling_back() {
+    let media = Arc::new(Library::default());
+    let store = Arc::new(InMemory::default());
+    let app = browsing_app(&media, &store, 10);
+    let id = subscribe(&app, "PLthrottled");
+    media.set_playlist("PLthrottled", &[A], true);
+    media
+        .browse_failures
+        .lock()
+        .unwrap()
+        .insert(A.into(), Error::Throttled);
+    let paused = app.sync(Some(id)).unwrap();
+    assert_eq!(paused.status, "cooldown");
+    assert!(app.snapshot().unwrap().cooldown_until > 0);
+    assert!(media.inspect_calls.lock().unwrap().is_empty());
+    assert!(media.downloaded.lock().unwrap().is_empty());
+    // The cooldown holds back the web API as well.
+    let before = media.browse_calls.lock().unwrap().len();
+    assert!(
+        app.sync(Some(id))
+            .unwrap()
+            .message
+            .contains("YouTube asked to wait")
+    );
+    assert_eq!(media.browse_calls.lock().unwrap().len(), before);
+}
+
+#[test]
+fn a_track_found_unavailable_is_rechecked_by_the_downloader() {
+    let media = Arc::new(Library::default());
+    let store = Arc::new(InMemory::default());
+    let app = browsing_app(&media, &store, 50);
+    let id = subscribe(&app, "PLgone");
+    media.set_playlist("PLgone", &[A], true);
+    media
+        .browse_failures
+        .lock()
+        .unwrap()
+        .insert(A.into(), Error::Unavailable);
+    media
+        .inspected
+        .lock()
+        .unwrap()
+        .insert(A.into(), Err(Error::Unavailable));
+    app.sync(Some(id)).unwrap();
+    assert!(app.snapshot().unwrap().unavailable_tracks.contains_key(A));
+    assert_eq!(*media.inspect_calls.lock().unwrap(), [A]);
+
+    store
+        .0
+        .lock()
+        .unwrap()
+        .unavailable_tracks
+        .get_mut(A)
+        .unwrap()
+        .next_check = 0;
+    media.browse_failures.lock().unwrap().clear();
+    app.sync(Some(id)).unwrap();
+    assert_eq!(*media.browse_calls.lock().unwrap(), ["PLgone", A, "PLgone"]);
+    assert_eq!(*media.inspect_calls.lock().unwrap(), [A, A]);
+}
