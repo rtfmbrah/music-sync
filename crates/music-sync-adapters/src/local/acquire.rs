@@ -270,6 +270,48 @@ impl Acquirer for Media {
         fs::read(self.cover_path(source_id)).map_err(|_| Error::NotFound)
     }
 
+    fn store_own_cover(&self, source_id: u64, image: &[u8]) -> Result<()> {
+        let failed = |error| {
+            self.failed(
+                "Reading the chosen cover of source",
+                &source_id.to_string(),
+                error,
+            )
+        };
+        let cover = self.youtube.square_cover(image).map_err(failed)?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.covers).map_err(|_| Error::Storage)?;
+        file.write_all(&cover)
+            .and_then(|()| file.as_file().sync_all())
+            .map_err(|_| Error::Storage)?;
+        file.persist(self.own_cover_path(source_id))
+            .map_err(|_| Error::Storage)?;
+        Ok(())
+    }
+
+    fn own_cover(&self, source_id: u64) -> Result<Vec<u8>> {
+        fs::read(self.own_cover_path(source_id)).map_err(|_| Error::NotFound)
+    }
+
+    fn remove_own_cover(&self, source_id: u64) -> Result<()> {
+        match fs::remove_file(self.own_cover_path(source_id)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Error::Storage),
+            _ => Ok(()),
+        }
+    }
+
+    fn embed_own_cover(&self, path: &str, image: &[u8]) -> Result<()> {
+        let file = self.music_path(path)?;
+        let extension = file.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+        if !matches!(extension, "opus" | "ogg" | "m4a" | "mp3" | "flac") {
+            return Err(Error::Invalid);
+        }
+        let failed = |error| self.failed("Adding the chosen cover to", path, error);
+        let cover = self.youtube.square_cover(image).map_err(failed)?;
+        self.youtube
+            .embed_cover(&file, &cover, &self.roots().staging)
+            .map_err(failed)
+    }
+
     fn knows_releases(&self) -> bool {
         self.deezer.is_some()
     }

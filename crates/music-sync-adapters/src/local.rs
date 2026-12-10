@@ -131,6 +131,10 @@ impl Media {
         self.covers.join(format!("{id}.image"))
     }
 
+    fn own_cover_path(&self, id: u64) -> PathBuf {
+        self.covers.join(format!("{id}-own.jpg"))
+    }
+
     /// Maps a media failure to the app's error. The app names only the kind of a failure, so
     /// failures it cannot explain go to the sync log with the step and the video.
     fn failed(&self, step: &str, subject: &str, error: YoutubeError) -> Error {

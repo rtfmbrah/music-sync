@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, RotateCw, RotateCcw, X } from "@lucide/vue"
+import { ArrowDown, ArrowLeft, ArrowUp, ImageUp, Plus, RotateCw, RotateCcw, X } from "@lucide/vue"
 import { useForm } from "vee-validate"
-import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
 import LoadingState from "@/components/LoadingState.vue"
 import CoverArt from "@/components/CoverArt.vue"
+import ImageInput from "@/components/ImageInput.vue"
 import TrackRow from "@/components/TrackRow.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -18,7 +19,7 @@ import { sourceName, videoId } from "@/lib/format"
 import { messageOf, useWorkspace } from "@/lib/workspace"
 
 const route = useRoute()
-const { sources, jobs, status, report, fail } = useWorkspace()
+const { sources, jobs, status, report, fail, refresh } = useWorkspace()
 const playlist = ref<Playlist>()
 type DraftEntry = PlaylistEntry & { existing: boolean }
 const draft = ref<DraftEntry[]>([])
@@ -33,8 +34,13 @@ const remoteOpen = ref(false)
 const sourceId = computed(() => Number(route.params.id))
 const source = computed(() => sources.value.find(item => item.id === sourceId.value))
 const local = computed(() => source.value?.kind === "local")
-const cover = computed(() => playlist.value?.cover_url === `/api/sources/${sourceId.value}/cover`
-  ? playlist.value.cover_url : undefined)
+// Only this playlist's own cover URL is shown, whatever the response carries.
+const cover = computed(() => {
+  const url = playlist.value?.cover_url
+  return url && new RegExp(`^/api/sources/${sourceId.value}/cover(\\?v=\\d+)?$`).test(url) ? url : undefined
+})
+const picker = useTemplateRef<InstanceType<typeof ImageInput>>("picker")
+const coverBusy = ref(false)
 const titles = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.title])))
 const covers = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.cover_url])))
 const dirty = computed(() => playlist.value !== undefined && (
@@ -54,6 +60,25 @@ function showPlaylist(value: Playlist) {
   playlist.value = value
   draft.value = value.effective.map(entry => ({ ...entry, existing: true }))
   stale.value = false
+}
+
+/** Uses `file` as the playlist's cover, or goes back to the original one without a file. */
+async function changeCover(file?: File) {
+  const id = sourceId.value
+  coverBusy.value = true
+  try {
+    if (file) await api.setSourceCover(id, file)
+    else await api.resetSourceCover(id)
+    const fresh = await api.playlist(id)
+    if (playlist.value && id === sourceId.value)
+      Object.assign(playlist.value, { cover_url: fresh.cover_url, own_cover: fresh.own_cover, collage: fresh.collage })
+    report(file ? m.coverSaved : m.coverReset)
+    void refresh()
+  } catch (problem) {
+    fail(problem)
+  } finally {
+    coverBusy.value = false
+  }
 }
 
 async function load(id: number, preserveDraft = false) {
@@ -222,10 +247,15 @@ async function confirmRemote() {
       <template #action><Button size="sm" variant="outline" :disabled="dirty || saving" @click="remoteOpen = true">{{ m.confirmNavidrome }}</Button></template>
     </PageNotice>
     <div class="playlist-identity">
-      <CoverArt :url="cover" size="header" />
+      <button type="button" class="cover-edit" :aria-label="m.changeCover" :aria-busy="coverBusy" :disabled="coverBusy" @click="picker?.open()">
+        <CoverArt :url="cover" :collage="playlist.collage" size="header" />
+        <span class="cover-edit-mark" aria-hidden="true"><ImageUp :size="18" /></span>
+      </button>
+      <ImageInput ref="picker" @pick="changeCover" @invalid="fail" />
       <div>
         <p class="font-semibold">{{ m.sourceKindLabel(source?.kind ?? 'playlist') }}</p>
-        <p class="text-muted-foreground" role="status">{{ dirty ? m.unsavedChanges : playlist.has_overlay ? m.savedChanges : local ? m.matchesImport : m.matchesYoutube }}</p>
+        <p class="text-muted-foreground" role="status">{{ coverBusy ? m.savingCover : dirty ? m.unsavedChanges : playlist.has_overlay ? m.savedChanges : local ? m.matchesImport : m.matchesYoutube }}</p>
+        <Button v-if="playlist.own_cover" variant="link" size="sm" class="cover-reset" :disabled="coverBusy" @click="changeCover()">{{ m.resetCover }}</Button>
       </div>
     </div>
 

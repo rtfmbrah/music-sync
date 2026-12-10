@@ -9,6 +9,7 @@
     reason = "some tests follow one scenario from start to end"
 )]
 
+mod covers;
 mod pacing;
 mod playlists;
 mod releases;

@@ -103,5 +103,6 @@ function edit(asset: Asset) {
     <div v-else-if="tree" class="folder-tree"><FolderItems :folder="tree" @edit="edit" /></div>
   </template>
 
-  <MetadataDialog v-model:open="editOpen" :asset="editing" @saved="report(m.metadataSaved); refresh()" />
+  <MetadataDialog v-model:open="editOpen" :asset="editing" @saved="report(m.metadataSaved); refresh()"
+    @cover-saved="report(m.coverSaved); refresh()" />
 </template>

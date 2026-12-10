@@ -97,8 +97,16 @@ pub struct Source {
     pub provider_id: String,
     pub name: Option<String>,
     pub upstream_title: Option<String>,
+    /// The playlist's own cover from YouTube is cached.
     pub cover_ready: bool,
     pub cover_origin: Option<String>,
+    /// The owner chose a cover in the Web UI. It is shown and published in place of the
+    /// cover from YouTube, which a sync keeps caching for a later reset.
+    #[serde(default)]
+    pub own_cover: bool,
+    /// Counts cover changes, so the Web UI asks for the new image.
+    #[serde(default)]
+    pub cover_version: u64,
     pub upstream: Vec<Entry>,
     pub effective: Vec<Entry>,
     pub overlay: Overlay,
@@ -127,6 +135,20 @@ pub struct EditEntry {
 }
 
 impl Source {
+    /// Whether the playlist has a cover to show: the owner's or the one from YouTube.
+    pub fn has_cover(&self) -> bool {
+        self.own_cover || self.cover_ready
+    }
+
+    /// Names the cover in use, so a sync can tell whether Navidrome already shows it.
+    pub fn cover_key(&self) -> Option<String> {
+        if self.own_cover {
+            Some(format!("own:{}", self.cover_version))
+        } else {
+            self.cover_origin.clone().filter(|_| self.cover_ready)
+        }
+    }
+
     pub fn display_name(&self) -> &str {
         self.name
             .as_deref()
@@ -210,6 +232,8 @@ pub enum Artwork {
     Thumbnail,
     /// Nothing usable was found, or the format cannot hold a cover.
     Missing,
+    /// The owner chose this cover in the Web UI. A sync never replaces it.
+    Own,
 }
 
 impl Artwork {

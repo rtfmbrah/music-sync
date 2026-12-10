@@ -16,18 +16,6 @@ impl App {
         self.media.track_cover(id)
     }
 
-    pub fn cover(&self, id: u64) -> Result<Vec<u8>> {
-        let state = self.snapshot()?;
-        if !state
-            .sources
-            .get(&id)
-            .is_some_and(|source| source.cover_ready)
-        {
-            return Err(Error::NotFound);
-        }
-        self.media.cover(id)
-    }
-
     pub fn edit_metadata(&self, id: &str, edits: &MetadataEdit) -> Result<()> {
         let _lock = self.store.lock()?;
         let mut state = self.store.load()?;

@@ -272,6 +272,27 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
     let lyrics = call("GET", "/api/library/aaaaaaaaaaa/lyrics", "");
     assert!(lyrics.starts_with("HTTP/1.1 404"), "{lyrics}");
 
+    // A chosen cover must be an image, for a playlist or track that exists.
+    let webp = "RIFF0000WEBPVP8 synthetic";
+    for (method, path, body, status) in [
+        ("PUT", "/api/sources/999/cover", "not an image", "400"),
+        ("PUT", "/api/sources/999/cover", webp, "404"),
+        ("DELETE", "/api/sources/999/cover", "", "404"),
+        (
+            "PUT",
+            "/api/library/aaaaaaaaaaa/cover",
+            "not an image",
+            "400",
+        ),
+        ("PUT", "/api/library/aaaaaaaaaaa/cover", webp, "404"),
+    ] {
+        let response = call(method, path, body);
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status}")),
+            "{method} {path}: {response}"
+        );
+    }
+
     // Cookies uploaded through the UI are stored privately and never echoed.
     let marker = "fixture_web_cookie_value_do_not_echo";
     let rejected = call(

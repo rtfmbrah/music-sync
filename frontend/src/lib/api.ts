@@ -6,6 +6,10 @@ export interface Source {
   url: string
   name?: string | null
   cover_url?: string | null
+  /** Whether the owner chose the cover. */
+  own_cover?: boolean
+  /** Without a cover, those of the first tracks that have one, for a collage. */
+  collage?: string[]
   /** Entries of the shared playlist, and how many of them are not in the library yet. */
   tracks?: number
   missing?: number
@@ -64,6 +68,8 @@ export interface Playlist {
   effective: PlaylistEntry[]
   revision: string
   cover_url?: string | null
+  own_cover?: boolean
+  collage?: string[]
   has_overlay: boolean
   suspect_count?: number | null
   remote_conflict?: boolean
@@ -195,6 +201,31 @@ async function request<T>(path: string, method: string = "GET", body?: unknown):
   return data as T
 }
 
+/** Largest image the server takes as a cover. */
+export const maxCoverBytes = 16 * 1024 * 1024
+export const coverTypes = ["image/jpeg", "image/png", "image/webp"]
+
+/** Sends an image the owner chose as a cover; the server crops it to a square. */
+async function uploadCover(path: string, file: File): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "PUT",
+      body: file,
+      headers: { Accept: "application/json", "Content-Type": file.type || "application/octet-stream" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    })
+  } catch {
+    throw new Error(m.responseUnavailable)
+  }
+  if (response.ok) return
+  const data = response.headers.get("content-type")?.includes("application/json") ? await response.json() : undefined
+  const message = data?.message
+  throw new ApiError(typeof message === "string" && message.length > 0
+    ? message : m.requestFailed(response.status), response.status)
+}
+
 /** Sends an audio file for a missing track; `progress` gets the share sent, from 0 to 1. */
 function uploadReplacement(trackId: string, file: File, progress: (share: number) => void): Promise<Candidate> {
   return new Promise((resolve, reject) => {
@@ -222,6 +253,9 @@ export const api = {
     ? request<Source>("/sources", "POST", source)
     : request<Source | void>(`/sources/${id}`, "PUT", source),
   removeSource: (id: number) => request<void>(`/sources/${id}`, "DELETE"),
+  setSourceCover: (id: number, file: File) => uploadCover(`/sources/${id}/cover`, file),
+  resetSourceCover: (id: number) => request<void>(`/sources/${id}/cover`, "DELETE"),
+  setTrackCover: (id: string, file: File) => uploadCover(`/library/${encodeURIComponent(id)}/cover`, file),
   playlist: (id: number) => request<Playlist>(`/sources/${id}/playlist`),
   savePlaylist: (id: number, revision: string, entries: PlaylistEditEntry[]) =>
     request<Playlist | void>(`/sources/${id}/playlist`, "PUT", { revision, entries }),

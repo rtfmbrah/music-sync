@@ -28,7 +28,7 @@ const plannedImport: ImportReport = {
   problems: [{ path: "/srv/music/Daily/cut [youtube-AAAAAAA0001].m4a", reason: "Shorter than another copy; likely incomplete" }],
 }
 
-async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
+async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; collage?: string[]; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
   let sources: Source[] = [{ id: 1, name: "Abendmix", kind: "playlist", url: "https://music.youtube.com/playlist?list=PLsynthetic" }]
   if (options.local) sources.push({ id: 7, name: "Road Trip", kind: "local", url: "/srv/music/_playlists/Road Trip.m3u", tracks: 2, missing: 0 })
   let importReport: ImportReport | null = null
@@ -46,7 +46,8 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
   }]
   let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, next_run_at: null as string | null }
   const baseline = options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
-  let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount }
+  let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount, collage: options.collage }
+  if (options.collage) sources[0].collage = options.collage
   const assets: Asset[] = [{ id: "AAAAAAA0001", title: "Morning Cut", artist: options.artist ?? "Example Artist", album: "Example release", path: "Artists/Example Artist/Example release/Morning Cut.opus", cover_url: coverUrl }]
   let lyrics = options.lyrics ?? null
   assets[0].has_lyrics = !!lyrics
@@ -154,8 +155,26 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     }
     if (path === "/api/library/AAAAAAA0001/audio")
       return route.fulfill({ contentType: "audio/wav", body: silentWav() })
-    if (path === "/api/library/AAAAAAA0001/cover")
+    if (path === "/api/library/AAAAAAA0001/cover") {
+      if (method === "PUT") {
+        writes.push({ trackCover: request.headers()["content-type"], size: request.postDataBuffer()?.length })
+        return noContent()
+      }
       return route.fulfill({ contentType: "image/png", body: coverImage })
+    }
+    if (path === "/api/sources/1/cover") {
+      if (method === "PUT") {
+        writes.push({ sourceCover: request.headers()["content-type"] })
+        Object.assign(playlist, { cover_url: "/api/sources/1/cover?v=2", own_cover: true, collage: [] })
+        return noContent()
+      }
+      if (method === "DELETE") {
+        writes.push("reset-cover")
+        Object.assign(playlist, { cover_url: null, own_cover: false, collage: options.collage })
+        return noContent()
+      }
+      return route.fulfill({ contentType: "image/png", body: coverImage })
+    }
     if (path === "/api/status")
       return route.fulfill({ json: { tracks: assets.length, albums: 1, assets, settings: {
         cookies_configured: cookiesConfigured, navidrome_configured: false, sync_interval_seconds: 21_600,
@@ -370,6 +389,39 @@ test("shows track and album covers, with a glyph where a track has none", async 
   await expect(original.nth(1).locator(".cover-art img")).toHaveCount(0)
   await expect(original.nth(1).locator(".cover-art svg")).toBeVisible()
   await expect(page.getByTestId("effective-tracks").locator(".track-row").first().locator(".cover-art img")).toHaveAttribute("src", coverUrl)
+})
+
+test("shows four track covers for a playlist without one and lets the owner choose a cover", async ({ page }) => {
+  const collage = [1, 2, 3, 4].map(version => `/api/library/AAAAAAA0001/cover?v=${version}`)
+  const writes = await mockApi(page, { collage })
+  await page.goto("/#/sources")
+  await expect(page.locator(".source-tile-cover .cover-art[data-collage] img")).toHaveCount(4)
+
+  await page.goto("/#/sources/1")
+  const cover = page.getByRole("button", { name: "Change cover" })
+  await expect(cover.locator(".cover-art[data-collage] img")).toHaveCount(4)
+  const chooser = page.waitForEvent("filechooser")
+  await cover.click()
+  await (await chooser).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("text") })
+  await expect(page.getByText("Choose a JPEG, PNG or WebP image")).toBeVisible()
+  await page.locator('.playlist-identity input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverImage })
+  await expect(page.getByText("Cover saved")).toBeVisible()
+  await expect(cover.locator(".cover-art img")).toHaveAttribute("src", "/api/sources/1/cover?v=2")
+  expect(writes).toContainEqual({ sourceCover: "image/png" })
+
+  await page.getByRole("button", { name: "Use original cover" }).click()
+  await expect(page.getByText("Original cover restored")).toBeVisible()
+  await expect(cover.locator(".cover-art[data-collage] img")).toHaveCount(4)
+  await expect(page.getByRole("button", { name: "Use original cover" })).toHaveCount(0)
+
+  await page.goto("/#/library")
+  await page.getByRole("button", { name: "Edit metadata for Morning Cut" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "cover.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(2048, 1) })
+  await expect(dialog.getByRole("button", { name: "Choose image" })).toBeEnabled()
+  await expect(page.getByText("Cover saved").last()).toBeVisible()
+  await expect(dialog.locator(".cover-field img")).toHaveAttribute("src", /\/api\/library\/AAAAAAA0001\/cover\?v=\d+/)
+  expect(writes).toContainEqual({ trackCover: "image/jpeg", size: 2048 })
 })
 
 test("plays a library track from its cover and keeps playing across pages", async ({ page }) => {

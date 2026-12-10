@@ -97,7 +97,7 @@ function spin(event: MouseEvent) {
       <li v-for="source in sources" :key="source.id" class="source-tile">
         <component :is="source.kind === 'track' ? 'div' : 'RouterLink'" :to="source.kind === 'track' ? undefined : `/sources/${source.id}`"
           class="source-tile-cover" tabindex="-1" aria-hidden="true">
-          <CoverArt :url="source.cover_url" :kind="source.kind === 'track' ? 'track' : 'playlist'" size="fill" />
+          <CoverArt :url="source.cover_url" :collage="source.collage" :kind="source.kind === 'track' ? 'track' : 'playlist'" size="fill" />
         </component>
         <div class="source-tile-body">
           <div class="record-main">

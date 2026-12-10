@@ -9,7 +9,7 @@ use axum::{
     routing::{get, post, put},
 };
 use music_sync_app::{
-    App,
+    App, MAX_OWN_COVER,
     ports::{Error, Result},
 };
 use serde_json::{Value, json};
@@ -25,7 +25,9 @@ mod sources;
 mod sync_log;
 
 use guard::local_request;
-use media::{cover, track_audio, track_cover, track_lyrics};
+use media::{
+    cover, reset_cover, set_cover, set_track_cover, track_audio, track_cover, track_lyrics,
+};
 use review::{
     MAX_UPLOAD, candidate_action, candidates, edit_metadata, replace_from_library, replace_track,
     review, search_replacements, upload_replacement,
@@ -151,7 +153,13 @@ fn router(state: Web) -> Router {
             "/api/sources/:id/playlist",
             get(playlist).put(edit_playlist).delete(reset_playlist),
         )
-        .route("/api/sources/:id/cover", get(cover))
+        .route(
+            "/api/sources/:id/cover",
+            get(cover)
+                .put(set_cover)
+                .delete(reset_cover)
+                .layer(DefaultBodyLimit::max(MAX_OWN_COVER)),
+        )
         .route("/api/sources/:id/accept-snapshot", post(accept_snapshot))
         .route("/api/sources/:id/accept-remote", post(accept_remote))
         .route("/api/sync", post(sync))
@@ -172,7 +180,12 @@ fn router(state: Web) -> Router {
         )
         .route("/api/candidates/:id", post(candidate_action))
         .route("/api/library/:id/metadata", put(edit_metadata))
-        .route("/api/library/:id/cover", get(track_cover))
+        .route(
+            "/api/library/:id/cover",
+            get(track_cover)
+                .put(set_track_cover)
+                .layer(DefaultBodyLimit::max(MAX_OWN_COVER)),
+        )
         .route("/api/library/:id/audio", get(track_audio))
         .route("/api/library/:id/lyrics", get(track_lyrics))
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))

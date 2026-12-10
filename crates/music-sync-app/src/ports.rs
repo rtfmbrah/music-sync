@@ -197,6 +197,24 @@ pub trait Acquirer: Send + Sync {
     }
     fn cache_cover(&self, source_id: u64, url: &str) -> Result<()>;
     fn cover(&self, source_id: u64) -> Result<Vec<u8>>;
+    /// Keeps `image`, cropped to a square, as the owner's cover of a source. The cached cover
+    /// from YouTube stays.
+    fn store_own_cover(&self, _source_id: u64, _image: &[u8]) -> Result<()> {
+        Err(Error::Storage)
+    }
+    /// The owner's cover of a source.
+    fn own_cover(&self, _source_id: u64) -> Result<Vec<u8>> {
+        Err(Error::NotFound)
+    }
+    /// Removes the owner's cover of a source; one already gone is no error.
+    fn remove_own_cover(&self, _source_id: u64) -> Result<()> {
+        Ok(())
+    }
+    /// Embeds `image`, cropped to a square, as the cover of a library file, replacing the
+    /// cover it has.
+    fn embed_own_cover(&self, _path: &str, _image: &[u8]) -> Result<()> {
+        Err(Error::Storage)
+    }
 }
 
 /// Files in the managed library and in folders the owner imports from.

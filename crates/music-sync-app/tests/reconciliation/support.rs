@@ -121,6 +121,9 @@ pub(crate) struct Library {
     pub(super) reuses_inspection: Mutex<bool>,
     /// What the owner does while the next download runs.
     pub(super) during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Covers the owner chose for sources, and the images embedded in library files.
+    pub(super) own_covers: Mutex<BTreeMap<u64, Vec<u8>>>,
+    pub(super) embedded: Mutex<Vec<(String, Vec<u8>)>>,
 }
 
 impl Library {
@@ -326,6 +329,32 @@ impl Acquirer for Library {
     fn cover(&self, _: u64) -> Result<Vec<u8>> {
         unreachable!("synthetic snapshot has no cover")
     }
+    fn store_own_cover(&self, source_id: u64, image: &[u8]) -> Result<()> {
+        self.own_covers
+            .lock()
+            .unwrap()
+            .insert(source_id, image.to_vec());
+        Ok(())
+    }
+    fn own_cover(&self, source_id: u64) -> Result<Vec<u8>> {
+        self.own_covers
+            .lock()
+            .unwrap()
+            .get(&source_id)
+            .cloned()
+            .ok_or(Error::NotFound)
+    }
+    fn remove_own_cover(&self, source_id: u64) -> Result<()> {
+        self.own_covers.lock().unwrap().remove(&source_id);
+        Ok(())
+    }
+    fn embed_own_cover(&self, path: &str, image: &[u8]) -> Result<()> {
+        self.embedded
+            .lock()
+            .unwrap()
+            .push((path.into(), image.to_vec()));
+        Ok(())
+    }
 }
 
 pub(crate) fn released(id: &str, title: &str) -> Recording {
@@ -354,6 +383,9 @@ pub(crate) struct FixtureTarget {
     pub(super) available: Mutex<BTreeSet<String>>,
     pub(super) current: Mutex<Option<Vec<String>>>,
     pub(super) writes: Mutex<Vec<Vec<String>>>,
+    /// Whether the playlist shows a cover set in Navidrome; unknown by default.
+    pub(super) custom_cover: Mutex<Option<bool>>,
+    pub(super) covers: Mutex<Vec<Vec<u8>>>,
 }
 
 impl PlaylistTarget for FixtureTarget {
@@ -371,7 +403,7 @@ impl PlaylistTarget for FixtureTarget {
         Ok(RemotePlaylist {
             id: id.into(),
             songs,
-            has_custom_cover: None,
+            has_custom_cover: *self.custom_cover.lock().unwrap(),
         })
     }
 
@@ -419,8 +451,10 @@ impl PlaylistTarget for FixtureTarget {
         Ok(())
     }
 
-    fn upload_cover(&self, _: &str, _: Vec<u8>) -> Result<()> {
-        unreachable!("synthetic snapshot has no cover")
+    fn upload_cover(&self, _: &str, bytes: Vec<u8>) -> Result<()> {
+        self.covers.lock().unwrap().push(bytes);
+        *self.custom_cover.lock().unwrap() = Some(true);
+        Ok(())
     }
 }
 

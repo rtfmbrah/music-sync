@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
 import { useForm } from "vee-validate"
-import { computed, nextTick, ref, shallowRef, watch } from "vue"
-import { MicVocal } from "@lucide/vue"
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue"
+import { ImageUp, MicVocal } from "@lucide/vue"
+import CoverArt from "@/components/CoverArt.vue"
+import ImageInput from "@/components/ImageInput.vue"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -13,8 +15,29 @@ import { messageOf } from "@/lib/workspace"
 
 const open = defineModel<boolean>("open", { required: true })
 const props = defineProps<{ asset?: Asset }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [], coverSaved: [] }>()
 const error = ref("")
+const picker = useTemplateRef<InstanceType<typeof ImageInput>>("picker")
+const coverBusy = ref(false)
+/** The cover shown here; a new one replaces it at once, before the library reloads. */
+const coverUrl = ref<string | null>()
+
+// The chosen image is embedded in the file at once, apart from the tags.
+async function changeCover(file: File) {
+  const id = props.asset?.id
+  if (!id) return
+  coverBusy.value = true
+  error.value = ""
+  try {
+    await api.setTrackCover(id, file)
+    if (props.asset?.id === id) coverUrl.value = `/api/library/${encodeURIComponent(id)}/cover?v=${Date.now()}`
+    emit("coverSaved")
+  } catch (problem) {
+    error.value = messageOf(problem)
+  } finally {
+    coverBusy.value = false
+  }
+}
 let returnFocus: HTMLElement | null = null
 const names: Record<TagField, string> = { title: m.title, artist: m.artist, album: m.album, genre: m.genre }
 
@@ -59,6 +82,7 @@ watch(open, (value) => {
   if (value) {
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     error.value = ""
+    coverUrl.value = props.asset?.cover_url
     const values: Fields = { ...empty }
     for (const field of tagFields)
       values[field] = props.asset?.[field] ?? ""
@@ -75,7 +99,7 @@ function restoreFocus(event: Event) {
 }
 
 function setOpen(value: boolean) {
-  if (!isSubmitting.value)
+  if (!isSubmitting.value && !coverBusy.value)
     open.value = value
 }
 
@@ -115,6 +139,16 @@ const submit = handleSubmit(async (form) => {
             <Input :id="`metadata-${field.key}`" v-model="field.value.value" v-bind="field.attributes.value" :name="field.key"
               autocomplete="off" :required="field.key === 'title'" :aria-invalid="!!errors[field.key]" />
             <FieldError v-if="errors[field.key]">{{ errors[field.key] }}</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel as="span">{{ m.cover }}</FieldLabel>
+            <div class="cover-field">
+              <CoverArt :url="coverUrl" kind="track" size="header" />
+              <Button type="button" variant="outline" size="sm" :disabled="coverBusy" @click="picker?.open()">
+                <ImageUp aria-hidden="true" /> {{ coverBusy ? m.savingCover : m.chooseImage }}
+              </Button>
+              <ImageInput ref="picker" @pick="changeCover" @invalid="error = $event" />
+            </div>
           </Field>
           <Field>
             <FieldLabel as="span">{{ m.lyrics }}</FieldLabel>

@@ -314,6 +314,7 @@ impl App {
                     Some(Artwork::Deezer) => "Deezer",
                     Some(Artwork::Thumbnail) => "thumbnail",
                     Some(Artwork::Missing) => "none found",
+                    Some(Artwork::Own) => "chosen by you",
                     None => "retry later",
                 })
                 .or_default() += 1;

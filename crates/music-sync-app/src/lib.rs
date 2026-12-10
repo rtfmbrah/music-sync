@@ -6,6 +6,7 @@ use std::{
 use chrono::Utc;
 use uuid::Uuid;
 
+mod covers;
 mod import;
 mod jobs;
 mod library;
@@ -18,6 +19,7 @@ mod sources;
 mod sync;
 mod tracks;
 
+pub use covers::MAX_OWN_COVER;
 pub use library::{LibraryAdoption, LibraryMove};
 use model::State;
 use ports::{Acquirer, Events, LibraryFiles, PlaylistTarget, Result, Store};

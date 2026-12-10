@@ -3,6 +3,7 @@
 use std::io::{Read, Seek, SeekFrom};
 
 use axum::{
+    body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -14,7 +15,7 @@ use music_sync_app::{
 
 use serde_json::json;
 
-use super::{Web, blocked, failure, work};
+use super::{Web, blocked, done, failure, work};
 
 /// Present once a sync embedded or found a cover. The version changes with the cover, so the
 /// browser may keep the image for as long as the URL stays the same.
@@ -145,12 +146,53 @@ pub(super) async fn track_cover(State(web): State<Web>, Path(id): Path<String>) 
 
 pub(super) async fn cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
     match blocked(move || web.app.cover(id)).await {
+        // The URL carries the cover's version, so the browser keeps the image until it changes.
         Ok(bytes) => match music_sync_adapters::local::image_type(&bytes) {
-            Some(kind) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
+            Some(kind) => (
+                [
+                    (header::CONTENT_TYPE, kind),
+                    (
+                        header::CACHE_CONTROL,
+                        "private, max-age=31536000, immutable",
+                    ),
+                ],
+                bytes,
+            )
+                .into_response(),
             None => failure(Error::NotFound),
         },
         Err(error) => failure(error),
     }
+}
+
+/// An image the owner chose as a cover, in a format a cover may have.
+fn chosen_image(body: &Bytes) -> Result<Vec<u8>, Error> {
+    music_sync_adapters::local::image_type(body)
+        .map(|_| body.to_vec())
+        .ok_or(Error::Invalid)
+}
+
+/// Uses the uploaded image as the cover of a playlist.
+pub(super) async fn set_cover(
+    State(web): State<Web>,
+    Path(id): Path<u64>,
+    body: Bytes,
+) -> Response {
+    done(move || web.app.set_source_cover(id, &chosen_image(&body)?)).await
+}
+
+/// Goes back to the playlist's own cover or the collage of its tracks.
+pub(super) async fn reset_cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
+    done(move || web.app.reset_source_cover(id)).await
+}
+
+/// Embeds the uploaded image as the cover of a library track.
+pub(super) async fn set_track_cover(
+    State(web): State<Web>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    done(move || web.app.set_track_cover(&id, &chosen_image(&body)?)).await
 }
 
 #[cfg(test)]

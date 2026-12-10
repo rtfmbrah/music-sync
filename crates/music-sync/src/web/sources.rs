@@ -6,7 +6,7 @@ use axum::{
     response::Response,
 };
 use music_sync_app::{
-    model::{EditEntry, Source},
+    model::{self, EditEntry, Source},
     ports::Error,
 };
 use music_sync_core::{Kind, playlist::Overlay};
@@ -17,7 +17,40 @@ use super::media::track_cover_url;
 use super::{Web, done, work};
 
 fn source_view(source: &Source) -> Value {
-    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":source.cover_ready.then(|| format!("/api/sources/{}/cover", source.id))})
+    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":cover_url(source), "own_cover":source.own_cover})
+}
+
+/// The playlist's cover, versioned so the browser fetches a changed one.
+fn cover_url(source: &Source) -> Option<String> {
+    source.has_cover().then(|| {
+        format!(
+            "/api/sources/{}/cover?v={}",
+            source.id, source.cover_version
+        )
+    })
+}
+
+/// For a playlist without a cover, the covers of its first four tracks that have one.
+fn collage(state: &model::State, source: &Source) -> Vec<String> {
+    if source.has_cover() || source.kind == Kind::Track {
+        return Vec::new();
+    }
+    let mut covers = Vec::new();
+    for entry in &source.effective {
+        let id = state
+            .aliases
+            .get(&entry.track_id)
+            .unwrap_or(&entry.track_id);
+        if let Some(url) = state.assets.get(id).and_then(track_cover_url)
+            && !covers.contains(&url)
+        {
+            covers.push(url);
+            if covers.len() == 4 {
+                break;
+            }
+        }
+    }
+    covers
 }
 
 pub(super) async fn sources(State(web): State<Web>) -> Response {
@@ -43,8 +76,9 @@ pub(super) async fn sources(State(web): State<Web>) -> Response {
                     let mut view = source_view(source);
                     view["tracks"] = json!(source.effective.len());
                     view["missing"] = json!(missing);
+                    view["collage"] = json!(collage(&state, source));
                     // A single track shows its own cover, chosen like that of any library track.
-                    if source.kind == Kind::Track && !source.cover_ready {
+                    if source.kind == Kind::Track && !source.has_cover() {
                         let id = state
                             .aliases
                             .get(&source.provider_id)
@@ -102,7 +136,7 @@ pub(super) async fn playlist(State(web): State<Web>, Path(id): Path<u64>) -> Res
             let title = asset.and_then(|asset| asset.edits.as_ref().and_then(|edit| edit.title.as_ref()).or(Some(&asset.metadata.title))).or_else(|| source.listed_titles.get(&entry.track_id));
             json!({"id":entry.id,"track_id":entry.track_id,"title":title,"cover_url":asset.and_then(track_cover_url)})
         }).collect::<Vec<_>>();
-        Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":source.cover_ready.then(|| format!("/api/sources/{id}/cover")),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
+        Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":cover_url(source),"own_cover":source.own_cover,"collage":collage(&state, source),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
     }).await
 }
 

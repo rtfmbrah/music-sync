@@ -27,6 +27,8 @@ impl App {
                 upstream_title: None,
                 cover_ready: false,
                 cover_origin: None,
+                own_cover: false,
+                cover_version: 0,
                 upstream: Vec::new(),
                 effective: Vec::new(),
                 overlay: Overlay::default(),
@@ -88,7 +90,10 @@ impl App {
                 .continuations
                 .retain(|pending| pending.source_id != Some(id));
             Ok(())
-        })
+        })?;
+        // The source is gone; a cover file left behind is never shown.
+        let _ = self.media.remove_own_cover(id);
+        Ok(())
     }
 
     pub fn edit_playlist(&self, source_id: u64, tracks: &[String]) -> Result<()> {

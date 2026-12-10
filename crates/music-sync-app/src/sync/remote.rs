@@ -140,12 +140,14 @@ impl App {
             .iter()
             .map(|p| p.song_id.clone())
             .collect::<Vec<_>>();
-        if source.cover_ready
-            && source.published_cover.is_none()
-            && target.get(&id)?.has_custom_cover == Some(false)
-        {
-            target.upload_cover(&id, self.media.cover(source.id)?)?;
-            source.published_cover = source.cover_origin.clone();
+        if publishes_cover(target, source, &id)? {
+            let cover = if source.own_cover {
+                self.media.own_cover(source.id)?
+            } else {
+                self.media.cover(source.id)?
+            };
+            target.upload_cover(&id, cover)?;
+            source.published_cover = source.cover_key();
         }
         if before != after {
             source.pending = Some(desired.clone());
@@ -165,6 +167,25 @@ impl App {
         self.store.save(state)?;
         Ok(())
     }
+}
+
+/// Whether the playlist's cover goes to Navidrome now. A cover set in Navidrome itself
+/// stays, unless the owner chose one here or replaced their earlier choice: the cover a
+/// sync published is then replaced.
+fn publishes_cover(target: &dyn PlaylistTarget, source: &Source, id: &str) -> Result<bool> {
+    let key = source.cover_key();
+    if key.is_none() || source.published_cover == key {
+        return Ok(false);
+    }
+    let chosen = source.own_cover
+        || source
+            .published_cover
+            .as_deref()
+            .is_some_and(|cover| cover.starts_with("own:"));
+    Ok(match source.published_cover {
+        Some(_) => chosen,
+        None => target.get(id)?.has_custom_cover == Some(false),
+    })
 }
 
 fn song_mapping(

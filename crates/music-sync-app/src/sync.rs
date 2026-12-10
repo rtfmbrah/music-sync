@@ -298,6 +298,7 @@ impl App {
         {
             source.cover_origin = Some(cover);
             source.cover_ready = true;
+            source.cover_version += 1;
         }
         Ok(true)
     }

@@ -95,6 +95,7 @@ pub fn show(app: &App, id: &str) -> Result<()> {
         Some(Artwork::Deezer) => "Deezer",
         Some(Artwork::Thumbnail) => "video thumbnail",
         Some(Artwork::Missing) => "none found",
+        Some(Artwork::Own) => "chosen in the Web UI",
         None => "not looked up yet",
     };
     let field = |value: Option<&str>| value.map_or_else(|| "–".into(), display);
