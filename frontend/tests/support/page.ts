@@ -11,11 +11,6 @@ export async function openTracks(page: Page, unfold = true) {
   if (unfold && await fold.count()) await fold.click()
 }
 
-export async function chooseUnit(page: Page, unit: string) {
-  await page.getByRole("combobox", { name: "Interval unit" }).click()
-  await page.getByRole("option", { name: unit }).click()
-}
-
 export async function axeViolations(page: Page) {
   await page.addScriptTag({ path: require.resolve("axe-core") })
   return page.evaluate(async () => {

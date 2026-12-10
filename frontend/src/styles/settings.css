@@ -18,6 +18,39 @@
 .sync-log-output pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sync-log-output p { color: var(--muted-foreground); margin: 0; }
 
+/* Schedule: the switch and the kind of timing on one line, the time itself large below. */
+.schedule { display: grid; justify-items: start; gap: 1rem; margin-top: 1rem; }
+.schedule > * { max-width: 100%; }
+.schedule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 2rem; }
+.schedule-presets { display: flex; flex-wrap: wrap; gap: .5rem; }
+.schedule-presets [aria-pressed="true"] { border-color: var(--foreground); background: var(--accent); }
+.schedule-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .625rem; margin: 0; }
+.schedule-next time { color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+
+/* The interval reads like the tape counter of a deck: typed digits light up in the signal colour. */
+.duration-field { position: relative; display: inline-flex; padding: .5rem 1rem .625rem; border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); cursor: text; transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+.duration-field:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent); }
+.duration-field[data-invalid] { border-color: var(--destructive); }
+.duration-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: text; }
+.duration-display { display: flex; align-items: baseline; gap: 1.125rem; font-variant-numeric: tabular-nums; }
+.duration-group { display: flex; align-items: baseline; }
+.duration-digit { font-size: 2.25rem; font-weight: 500; line-height: 1.15; color: color-mix(in oklab, var(--foreground) 30%, transparent); transition: color var(--duration-fast) var(--ease-out); }
+.duration-digit[data-typed] { color: var(--foreground); }
+.duration-field:focus-within .duration-digit[data-typed] { color: var(--primary); }
+.duration-unit { margin-inline-start: .25rem; color: var(--muted-foreground); font-size: .9rem; }
+
+/* Cron: the expression in words above it, the part under the caret named below it. */
+.cron-field { display: grid; gap: .5rem; width: min(100%, 32rem); }
+.cron-reading { margin: 0; min-height: 1.5em; font-size: 1.125rem; font-weight: 500; text-wrap: pretty; }
+.cron-reading[data-empty] { color: var(--muted-foreground); }
+.cron-input { width: 100%; height: 3rem; padding-inline: .875rem; border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); color: var(--foreground); font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace; font-size: 1.375rem; letter-spacing: .04em; outline: none; transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+.cron-input:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent); }
+.cron-field[data-invalid] .cron-input { border-color: var(--destructive); }
+.cron-parts { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; padding: 0; list-style: none; color: var(--muted-foreground); font-size: var(--text-meta); }
+.cron-parts li { transition: color var(--duration-fast) var(--ease-out); }
+.cron-parts [data-active] { color: var(--primary); }
+.cron-hint { margin: 0; color: var(--muted-foreground); font-size: var(--text-meta); }
+
 /* Cookie import: paste or pick a file; the content is never shown back. */
 .cookie-form { display: grid; justify-items: start; gap: 1rem; margin-top: 1rem; }
 .cookie-form > * { max-width: 100%; }
@@ -36,6 +69,12 @@
 .swatch[data-accent="pink"] .swatch-dot { background: var(--swatch-pink); }
 .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .swatch-dot { width: 1rem; height: 1rem; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; }
+
+@media (max-width: 360px) {
+  .duration-field { padding-inline: .75rem; }
+  .duration-display { gap: .75rem; }
+  .duration-digit { font-size: 1.75rem; }
+}
 
 @media (max-width: 440px) {
   .settings-list div { align-items: flex-start; flex-direction: column; justify-content: center; gap: .125rem; }

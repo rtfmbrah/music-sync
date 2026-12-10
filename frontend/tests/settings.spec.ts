@@ -1,35 +1,52 @@
 import { expect, test } from "@playwright/test"
 import { mockApi } from "./support/api"
-import { chooseUnit, axeViolations } from "./support/page"
+import { axeViolations } from "./support/page"
 
-test("saves and validates automatic sync settings", async ({ page }) => {
+test("saves automatic sync settings as they change and checks them first", async ({ page }) => {
   const writes = await mockApi(page)
   await page.goto("/#/settings")
-  await page.getByLabel("Enable automatic sync").check()
-  await page.getByLabel("Sync every").fill("31")
-  await chooseUnit(page, "Days")
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByLabel("Sync every")).toHaveAccessibleDescription(/between 1 minute and 30 days/)
-  await page.getByLabel("Sync every").fill("2")
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByText(/Next run:/)).toBeVisible()
-  expect(writes).toContainEqual({ enabled: true, interval_seconds: 172800, cron: null })
+  const interval = page.getByLabel("Time between syncs")
+  await expect(interval).toHaveAccessibleDescription(/^1 hour/)
 
-  // A cron expression replaces the interval; one the server cannot read is marked at the field.
-  await page.getByRole("button", { name: "Cron", exact: true }).click()
-  const cron = page.getByLabel("Cron expression")
-  await cron.fill("0 3 * *")
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(cron).toHaveAccessibleDescription(/Enter five cron fields/)
-  await cron.fill("0 3 * * 1-5")
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 172800, cron: "0 3 * * 1-5" })
-  await expect(cron).not.toHaveAttribute("aria-invalid", "true")
-  await page.reload()
-  await expect(page.getByLabel("Cron expression")).toHaveValue("0 3 * * 1-5")
-  await page.getByRole("button", { name: "Interval", exact: true }).click()
-  await page.getByRole("button", { name: "Save changes" }).click()
+  // The switch saves at once.
+  await page.getByRole("switch", { name: "Automatic sync" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 3600, cron: null })
+  await expect(page.getByRole("status").filter({ hasText: /^Next sync/ })).toBeVisible()
+
+  // Digits come in from the right, like a kitchen timer. A span past 30 days is refused at the field.
+  await interval.press("ControlOrMeta+a")
+  await interval.pressSequentially("310000")
+  await expect(interval).toHaveAccessibleDescription(/31 days.*between 1 minute and 30 days/)
+  await interval.press("ControlOrMeta+a")
+  await interval.pressSequentially("20000")
+  await expect(interval).toHaveAccessibleDescription(/^2 days$/)
   await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 172800, cron: null })
+  expect(writes).not.toContainEqual(expect.objectContaining({ interval_seconds: 31 * 86400 }))
+  await interval.press("Backspace")
+  await expect(interval).toHaveAccessibleDescription(/^20 hours$/)
+  await page.getByRole("button", { name: "6 hours" }).click()
+  await expect(page.getByRole("button", { name: "6 hours" })).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 21600, cron: null })
+
+  // Cron starts from a daily run, reads the expression back in words, and saves only five fields.
+  await page.getByRole("button", { name: "Cron", exact: true }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 21600, cron: "0 3 * * *" })
+  const cron = page.getByLabel("Cron expression")
+  await expect(cron).toHaveAccessibleDescription(/At 03:00 every day/)
+  const count = writes.length
+  await cron.fill("0 3 * *")
+  await expect(cron).toHaveAccessibleDescription(/Not a complete expression yet.*Enter five cron fields/)
+  expect(writes).toHaveLength(count)
+  await cron.fill("0 3 * * 1-5")
+  await expect(cron).toHaveAccessibleDescription(/At 03:00 on Monday through Friday/)
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 21600, cron: "0 3 * * 1-5" })
+  await expect(cron).not.toHaveAttribute("aria-invalid", "true")
+  await page.getByRole("button", { name: "Every hour" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 21600, cron: "0 * * * *" })
+  await page.reload()
+  await expect(page.getByLabel("Cron expression")).toHaveValue("0 * * * *")
+  await page.getByRole("button", { name: "Interval", exact: true }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 21600, cron: null })
 })
 
 test("warns when YouTube rejected the cookies and leads to replacing them", async ({ page }) => {
@@ -45,14 +62,12 @@ test("warns when YouTube rejected the cookies and leads to replacing them", asyn
 test("preserves a legacy second interval when only toggling the schedule", async ({ page }) => {
   const writes = await mockApi(page, { interval: 61 })
   await page.goto("/#/settings")
-  await page.getByLabel("Enable automatic sync").check()
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByText("Automatic sync saved")).toBeVisible()
-  expect(writes).toContainEqual({ enabled: true, interval_seconds: 61, cron: null })
+  await page.getByRole("switch", { name: "Automatic sync" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 61, cron: null })
 })
 
-test("refreshes next run without replacing an edited schedule", async ({ page }) => {
-  await page.clock.install()
+test("refreshes the next run while the tab is open", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-08T09:00:00Z") })
   await mockApi(page)
   let reads = 0
   await page.route("**/api/settings/schedule", route => {
@@ -61,42 +76,53 @@ test("refreshes next run without replacing an edited schedule", async ({ page })
       next_run_at: reads === 1 ? "2026-12-08T12:00:00Z" : "2026-12-09T12:00:00Z" } })
   })
   await page.goto("/#/settings")
-  await expect(page.getByLabel("Sync every")).toHaveValue("1")
-  await page.getByLabel("Sync every").fill("3")
-  const previous = await page.getByText(/Next run:/).textContent()
+  const next = page.getByRole("status").filter({ hasText: /^Next sync/ })
+  await expect(next).toContainText("Next sync in 3 hours")
   await page.clock.fastForward(30_000)
-  await expect.poll(() => reads).toBeGreaterThan(1)
-  await expect(page.getByLabel("Sync every")).toHaveValue("3")
-  await expect(page.getByText(/Next run:/)).not.toHaveText(previous!)
+  await expect(next).toContainText("Next sync in 27 hours")
 })
 
-test("ignores a stale schedule poll after saving and retains save errors", async ({ page }) => {
+test("ignores a stale schedule poll after saving and keeps a change it cannot save", async ({ page }) => {
   await page.clock.install()
   await mockApi(page)
   let reads = 0
   let releasePoll: (() => void) | undefined
+  const puts: unknown[] = []
   await page.route("**/api/settings/schedule", async route => {
-    if (route.request().method() === "PUT") return route.fulfill({ json: { enabled: true, interval_seconds: 7200, next_run_at: "2026-12-10T12:00:00Z" } })
+    if (route.request().method() === "PUT") {
+      puts.push(route.request().postDataJSON())
+      return route.fulfill({ json: { ...route.request().postDataJSON(), next_run_at: "2026-12-10T12:00:00Z" } })
+    }
     reads++
-    if (reads === 2) await new Promise<void>(resolve => { releasePoll = resolve })
+    if (reads === 3) await new Promise<void>(resolve => { releasePoll = resolve })
     return route.fulfill({ json: { enabled: false, interval_seconds: 3600, next_run_at: null } })
   })
   await page.goto("/#/settings")
-  await expect(page.getByLabel("Sync every")).toHaveValue("1")
-  await page.getByLabel("Sync every").fill("31")
-  await chooseUnit(page, "Days")
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByLabel("Sync every")).toHaveAccessibleDescription(/between 1 minute and 30 days/)
+  const interval = page.getByLabel("Time between syncs")
+  await expect(interval).toHaveAccessibleDescription(/^1 hour/)
+
+  // A span the service refuses stays in the field, with its error, through a poll.
+  await interval.press("ControlOrMeta+a")
+  await interval.pressSequentially("310000")
+  await page.clock.runFor(600)
+  await expect(interval).toHaveAccessibleDescription(/31 days.*between 1 minute and 30 days/)
   await page.clock.fastForward(30_000)
   await expect.poll(() => reads).toBe(2)
-  await page.getByLabel("Sync every").fill("2")
-  await chooseUnit(page, "Hours")
-  await page.getByLabel("Enable automatic sync").check()
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByText(/Next run:/)).toBeVisible()
+  await expect(interval).toHaveAccessibleDescription(/31 days.*between 1 minute and 30 days/)
+
+  // A poll that answers after newer changes were saved does not undo them.
+  await page.clock.fastForward(30_000)
+  await expect.poll(() => reads).toBe(3)
+  await interval.press("ControlOrMeta+a")
+  await interval.pressSequentially("200")
+  await page.clock.runFor(600)
+  await page.getByRole("switch", { name: "Automatic sync" }).click()
+  await expect.poll(() => puts.at(-1)).toEqual({ enabled: true, interval_seconds: 7200, cron: null })
+  await expect(page.getByRole("status").filter({ hasText: /^Next sync/ })).toBeVisible()
   releasePoll!()
-  await expect(page.getByLabel("Sync every")).toHaveValue("2")
-  await expect(page.getByLabel("Enable automatic sync")).toBeChecked()
+  await page.clock.runFor(100)
+  await expect(interval).toHaveAccessibleDescription(/^2 hours$/)
+  await expect(page.getByRole("switch", { name: "Automatic sync" })).toBeChecked()
 })
 
 test("moves the library folder only after validation and confirmation", async ({ page }) => {
@@ -237,7 +263,7 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   await page.goto("/#/settings")
   const tabs = page.getByRole("navigation", { name: "Settings sections" })
   await expect(tabs.getByRole("link", { name: "Sync" })).toHaveAttribute("aria-current", "page")
-  await expect(page.getByRole("heading", { name: "Automatic sync" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Schedule" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Log", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Refresh status" })).toHaveCount(0)
 
@@ -254,7 +280,7 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   await expect(tabs.getByRole("link", { name: "Sync" })).not.toHaveAttribute("aria-current")
   await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Refresh status" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Automatic sync" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Schedule" })).toHaveCount(0)
 
   await tabs.getByRole("link", { name: "Library" }).click()
   await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()

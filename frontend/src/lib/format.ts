@@ -30,6 +30,18 @@ export function formatDuration(from: string | number, to: string | number) {
   return m.hoursMinutes(Math.floor(minutes / 60), minutes % 60)
 }
 
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
+
+/** "in 5 hours", from `now` to a time ahead, in the largest unit that keeps it short. */
+export function formatRelative(value: string | number, now = Date.now()) {
+  const minutes = Math.round((toDate(value).getTime() - now) / 60_000)
+  if (!Number.isFinite(minutes)) return ""
+  if (Math.abs(minutes) < 90) return relative.format(minutes, "minute")
+  const hours = Math.round(minutes / 60)
+  if (Math.abs(hours) < 36) return relative.format(hours, "hour")
+  return relative.format(Math.round(hours / 24), "day")
+}
+
 /** "3:31", a track's length. */
 export function trackLength(seconds: number) {
   const whole = Math.max(0, Math.round(seconds))
