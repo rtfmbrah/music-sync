@@ -18,13 +18,13 @@ use crate::cookies;
 
 pub(super) async fn status(State(web): State<Web>) -> Response {
     work(move || {
-        let state = web.app.snapshot()?;
+        let state = web.app().snapshot()?;
         let assets = state.assets.values().map(|asset| {
             let mut metadata = asset.metadata.clone();
             if let Some(edit) = &asset.edits { edit.apply(&mut metadata); }
             json!({"id":asset.id,"title":metadata.title,"artist":metadata.artist,"album":metadata.album,"genre":metadata.genre,"has_lyrics":metadata.lyrics.is_some(),"duration_secs":metadata.duration_secs,"path":asset.path,"overridden":asset.edits.is_some(),"cover_url":track_cover_url(asset)})
         }).collect::<Vec<_>>();
-        Ok(json!({"tracks":state.assets.len(),"albums":albums(&state),"assets":assets,"settings":{"cookies_configured":cookies::configured(&web.cookie_file),"cookies_rejected_at":cookies::rejected_at(&web.cookie_file),"navidrome_configured":web.navidrome_configured,"sync_interval_seconds":web.sync_interval_seconds,"log_file":web.log_file}}))
+        Ok(json!({"tracks":state.assets.len(),"albums":albums(&state),"assets":assets,"settings":{"cookies_configured":cookies::configured(&web.cookie_file),"cookies_rejected_at":cookies::rejected_at(&web.cookie_file),"navidrome_configured":web.running().config.publishing_enabled(),"sync_interval_seconds":web.sync_interval_seconds,"log_file":web.log_file}}))
     }).await
 }
 
@@ -42,12 +42,12 @@ pub(super) struct SyncRequest {
 }
 
 pub(super) async fn sync(State(web): State<Web>, Json(input): Json<SyncRequest>) -> Response {
-    work(move || Ok(json!({"id":web.app.queue_sync(input.source_id)?}))).await
+    work(move || Ok(json!({"id":web.app().queue_sync(input.source_id)?}))).await
 }
 
 pub(super) async fn jobs(State(web): State<Web>) -> Response {
     work(move || {
-        let state = web.app.snapshot()?;
+        let state = web.app().snapshot()?;
         Ok(json!(
             state
                 .jobs
@@ -79,11 +79,11 @@ pub(super) async fn control_job(
     Path(id): Path<u64>,
     Json(input): Json<JobInput>,
 ) -> Response {
-    done(move || web.app.control_job(id, input.action)).await
+    done(move || web.app().control_job(id, input.action)).await
 }
 
 pub(super) async fn clear_jobs(State(web): State<Web>) -> Response {
-    done(move || web.app.clear_jobs()).await
+    done(move || web.app().clear_jobs()).await
 }
 
 #[derive(Deserialize)]
@@ -96,7 +96,7 @@ pub(super) struct ScheduleInput {
 }
 
 pub(super) async fn schedule(State(web): State<Web>) -> Response {
-    work(move || Ok(json!(web.app.schedule(web.sync_interval_seconds)?))).await
+    work(move || Ok(json!(web.app().schedule(web.sync_interval_seconds)?))).await
 }
 
 pub(super) async fn set_schedule(
@@ -104,7 +104,7 @@ pub(super) async fn set_schedule(
     Json(input): Json<ScheduleInput>,
 ) -> Response {
     work(move || {
-        Ok(json!(web.app.set_schedule(
+        Ok(json!(web.app().set_schedule(
             input.enabled,
             input.interval_seconds,
             input.cron.as_deref()
@@ -119,14 +119,14 @@ pub(super) struct LibraryInput {
 }
 
 pub(super) async fn library_dir(State(web): State<Web>) -> Response {
-    work(move || Ok(json!({"path": web.app.library_dir()}))).await
+    work(move || Ok(json!({"path": web.app().library_dir()}))).await
 }
 
 pub(super) async fn move_library(
     State(web): State<Web>,
     Json(input): Json<LibraryInput>,
 ) -> Response {
-    work(move || Ok(json!({"id": web.app.queue_library_move(input.path)?}))).await
+    work(move || Ok(json!({"id": web.app().queue_library_move(input.path)?}))).await
 }
 
 #[derive(Deserialize)]

@@ -44,7 +44,7 @@ pub(super) async fn track_audio(
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
     let part = blocked(move || {
-        let path = web.app.track_file(&id)?;
+        let path = web.app().track_file(&id)?;
         let kind = match path.extension().and_then(|ext| ext.to_str()) {
             Some("opus" | "ogg") => "audio/ogg",
             Some("m4a" | "aac") => "audio/mp4",
@@ -116,7 +116,7 @@ pub(super) fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
 /// Lyrics of one library track. The status leaves them out, because they are large.
 pub(super) async fn track_lyrics(State(web): State<Web>, Path(id): Path<String>) -> Response {
     work(move || {
-        let state = web.app.snapshot()?;
+        let state = web.app().snapshot()?;
         let asset = state.assets.get(&id).ok_or(Error::NotFound)?;
         let mut metadata = asset.metadata.clone();
         if let Some(edit) = &asset.edits {
@@ -128,7 +128,7 @@ pub(super) async fn track_lyrics(State(web): State<Web>, Path(id): Path<String>)
 }
 
 pub(super) async fn track_cover(State(web): State<Web>, Path(id): Path<String>) -> Response {
-    match blocked(move || web.app.track_cover(&id)).await {
+    match blocked(move || web.app().track_cover(&id)).await {
         Ok(bytes) => (
             [
                 (header::CONTENT_TYPE, "image/jpeg"),
@@ -145,7 +145,7 @@ pub(super) async fn track_cover(State(web): State<Web>, Path(id): Path<String>) 
 }
 
 pub(super) async fn cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
-    match blocked(move || web.app.cover(id)).await {
+    match blocked(move || web.app().cover(id)).await {
         // The URL carries the cover's version, so the browser keeps the image until it changes.
         Ok(bytes) => match music_sync_adapters::local::image_type(&bytes) {
             Some(kind) => (
@@ -178,17 +178,17 @@ pub(super) async fn set_cover(
     Path(id): Path<u64>,
     body: Bytes,
 ) -> Response {
-    done(move || web.app.set_source_cover(id, &chosen_image(&body)?)).await
+    done(move || web.app().set_source_cover(id, &chosen_image(&body)?)).await
 }
 
 /// Goes back to the playlist's own cover or the collage of its tracks.
 pub(super) async fn reset_cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
-    done(move || web.app.reset_source_cover(id)).await
+    done(move || web.app().reset_source_cover(id)).await
 }
 
 /// Shows the playlist's cover from YouTube.
 pub(super) async fn use_youtube_cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
-    done(move || web.app.use_youtube_cover(id)).await
+    done(move || web.app().use_youtube_cover(id)).await
 }
 
 /// Embeds the uploaded image as the cover of a library track.
@@ -197,7 +197,7 @@ pub(super) async fn set_track_cover(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    done(move || web.app.set_track_cover(&id, &chosen_image(&body)?)).await
+    done(move || web.app().set_track_cover(&id, &chosen_image(&body)?)).await
 }
 
 #[cfg(test)]

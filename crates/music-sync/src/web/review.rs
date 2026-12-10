@@ -13,11 +13,11 @@ use serde_json::json;
 use super::{Web, done, failure, work};
 
 pub(super) async fn review(State(web): State<Web>) -> Response {
-    work(move || Ok(json!(web.app.review()?))).await
+    work(move || Ok(json!(web.app().review()?))).await
 }
 
 pub(super) async fn candidates(State(web): State<Web>) -> Response {
-    work(move || Ok(json!(web.app.snapshot()?.candidates))).await
+    work(move || Ok(json!(web.app().snapshot()?.candidates))).await
 }
 
 #[derive(Deserialize)]
@@ -38,7 +38,7 @@ pub(super) async fn candidate_action(
     Json(review): Json<Review>,
 ) -> Response {
     done(move || {
-        web.app
+        web.app()
             .candidate_action(id, matches!(review.action, ReviewAction::Approve))
     })
     .await
@@ -54,7 +54,7 @@ pub(super) async fn replace_track(
     Path(track): Path<String>,
     Json(replacement): Json<Replacement>,
 ) -> Response {
-    work(move || Ok(json!(web.app.replace_track(&track, &replacement.video)?))).await
+    work(move || Ok(json!(web.app().replace_track(&track, &replacement.video)?))).await
 }
 
 #[derive(Deserialize)]
@@ -69,7 +69,8 @@ pub(super) async fn replace_from_library(
 ) -> Response {
     work(move || {
         Ok(json!(
-            web.app.replace_with_library_track(&track, &choice.track)?
+            web.app()
+                .replace_with_library_track(&track, &choice.track)?
         ))
     })
     .await
@@ -131,7 +132,7 @@ pub(super) async fn upload_replacement(
     }
     drop(file);
     work(move || {
-        let chosen = web.app.replace_with_file(&track, folder.path());
+        let chosen = web.app().replace_with_file(&track, folder.path());
         drop(folder);
         Ok(json!(chosen?))
     })
@@ -142,7 +143,7 @@ pub(super) async fn search_replacements(
     State(web): State<Web>,
     Path(track): Path<String>,
 ) -> Response {
-    work(move || Ok(json!({"found": web.app.search_replacements(&track)?}))).await
+    work(move || Ok(json!({"found": web.app().search_replacements(&track)?}))).await
 }
 
 pub(super) async fn edit_metadata(
@@ -150,5 +151,5 @@ pub(super) async fn edit_metadata(
     Path(id): Path<String>,
     Json(edits): Json<MetadataEdit>,
 ) -> Response {
-    done(move || web.app.edit_metadata(&id, &edits)).await
+    done(move || web.app().edit_metadata(&id, &edits)).await
 }

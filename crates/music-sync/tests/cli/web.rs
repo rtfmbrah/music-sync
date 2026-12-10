@@ -343,4 +343,88 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
         0o600
     );
     assert!(call("GET", "/api/status", "").contains(r#""cookies_configured":true"#));
+
+    // Settings the environment sets are shown as such and cannot be changed here.
+    let options = call("GET", "/api/settings/options", "");
+    assert!(options.starts_with("HTTP/1.1 200"), "{options}");
+    assert!(
+        options.contains(r#""lyrics":{"env":true,"value":false}"#),
+        "{options}"
+    );
+    assert!(call("PUT", "/api/settings/options", r#"{"lyrics":true}"#).starts_with("HTTP/1.1 409"));
+    let changed = call(
+        "PUT",
+        "/api/settings/options",
+        r#"{"playlist_files":false,"pace_seconds":12}"#,
+    );
+    assert!(
+        changed.contains(r#""playlist_files":{"env":false,"value":false}"#),
+        "{changed}"
+    );
+    assert!(
+        changed.contains(r#""pace_seconds":{"env":false,"value":12}"#),
+        "{changed}"
+    );
+    assert!(
+        call("PUT", "/api/settings/options", r#"{"pace_seconds":2}"#).starts_with("HTTP/1.1 400")
+    );
+    assert!(call("PUT", "/api/settings/options", r#"{"unknown":1}"#).starts_with("HTTP/1.1 4"));
+
+    // Navidrome: an address the client would refuse is refused here, a password is stored
+    // privately and never shown, and a new address forgets the sign-in given for the old one.
+    let insecure = call(
+        "PUT",
+        "/api/settings/options",
+        r#"{"navidrome_url":"http://navidrome.example.test"}"#,
+    );
+    assert!(insecure.starts_with("HTTP/1.1 400"), "{insecure}");
+    let password = "fixture_navidrome_password_do_not_echo";
+    let signed_in = call(
+        "PUT",
+        "/api/settings/options",
+        &format!(
+            r#"{{"navidrome_url":"https://navidrome.example.test","navidrome_user":"fixture","navidrome_password":"{password}"}}"#
+        ),
+    );
+    assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
+    assert!(!signed_in.contains(password));
+    assert!(
+        signed_in.contains(r#""password_stored":true"#),
+        "{signed_in}"
+    );
+    let stored_password = sandbox
+        .dir
+        .path()
+        .join("state/credentials/navidrome-password");
+    assert_eq!(
+        fs::metadata(&stored_password).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let unready = call(
+        "PUT",
+        "/api/settings/options",
+        r#"{"navidrome_publish":true}"#,
+    );
+    assert!(unready.starts_with("HTTP/1.1 400"), "{unready}");
+    assert!(
+        call("GET", "/api/settings/options", "")
+            .contains(r#""publish":{"env":false,"value":false}"#)
+    );
+    let moved = call(
+        "PUT",
+        "/api/settings/options",
+        r#"{"navidrome_url":"https://music.example.test"}"#,
+    );
+    assert!(moved.contains(r#""password_stored":false"#), "{moved}");
+    assert!(!stored_password.exists());
+    let forgotten = call("DELETE", "/api/settings/navidrome", "");
+    assert!(
+        forgotten.contains(r#""url":{"env":false,"value":null}"#),
+        "{forgotten}"
+    );
+    assert!(
+        !fs::read_to_string(sandbox.dir.path().join("state/settings.json"))
+            .unwrap()
+            .contains("example.test")
+    );
 }

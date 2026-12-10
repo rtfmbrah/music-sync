@@ -1,32 +1,34 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { FileUp } from "@lucide/vue"
-import { ref, watch } from "vue"
+import { Upload } from "@lucide/vue"
+import { computed, ref, useTemplateRef } from "vue"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { FieldError } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
+import { formatDate } from "@/lib/format"
 import { messageOf } from "@/lib/workspace"
 
-// Cookies come from the browser that shows the UI: pasted, or read from a local file. The
-// export goes straight to the service, which stores it privately; it is never shown again.
-const props = defineProps<{ configured: boolean }>()
+// Cookies come from the browser that shows the UI: pasted into the field, or uploaded from a
+// file, which saves at once. The export goes straight to the service, which stores it
+// privately. It is never shown again.
+const props = defineProps<{ configured: boolean; rejectedAt?: string | null }>()
 const emit = defineEmits<{ saved: [] }>()
 const maxBytes = 512 * 1024
 
-const mode = ref<"paste" | "file">("paste")
 const pasted = ref("")
-const fileName = ref("")
-let fileContent = ""
-const fileInput = ref<HTMLInputElement>()
+const file = useTemplateRef<HTMLInputElement>("file")
 const error = ref("")
 const saving = ref(false)
 
-watch(mode, () => { error.value = "" })
+const state = computed(() => {
+  if (!props.configured) return { text: m.noCookies }
+  if (props.rejectedAt) return { text: m.cookiesRejected(formatDate(props.rejectedAt)), problem: true }
+  return { text: m.cookiesStored }
+})
 
 function clean(text: string) {
-  return text.replace(/^\uFEFF/, "").trimStart()
+  return text.replace(/^﻿/, "").trimStart()
 }
 
 function problem(text: string) {
@@ -36,60 +38,52 @@ function problem(text: string) {
   return ""
 }
 
-async function pick(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  fileContent = ""
-  fileName.value = ""
-  error.value = ""
-  if (!file) return
-  if (file.size > maxBytes) {
-    error.value = m.cookiesTooLarge
-    return
-  }
-  fileName.value = file.name
-  fileContent = clean(await file.text())
-  error.value = problem(fileContent)
-}
-
-async function save() {
-  const content = mode.value === "paste" ? clean(pasted.value) : fileContent
+async function store(content: string) {
   error.value = problem(content)
-  if (error.value) return
+  if (error.value) return false
   saving.value = true
   try {
     await api.saveCookies(content)
-    pasted.value = ""
-    fileContent = ""
-    fileName.value = ""
-    if (fileInput.value) fileInput.value.value = ""
     emit("saved")
+    return true
   } catch (failure) {
     error.value = messageOf(failure)
+    return false
   } finally {
     saving.value = false
   }
+}
+
+async function save() {
+  if (await store(clean(pasted.value))) pasted.value = ""
+}
+
+async function upload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const chosen = input.files?.[0]
+  input.value = ""
+  if (!chosen) return
+  if (chosen.size > maxBytes) {
+    error.value = m.cookiesTooLarge
+    return
+  }
+  await store(clean(await chosen.text()))
 }
 </script>
 
 <template>
   <form class="cookie-form" novalidate @submit.prevent="save">
-    <ToggleGroup :model-value="mode" type="single" variant="outline" :aria-label="m.cookieSource"
-      @update:model-value="value => { if (value === 'paste' || value === 'file') mode = value }">
-      <ToggleGroupItem value="paste">{{ m.pasteCookies }}</ToggleGroupItem>
-      <ToggleGroupItem value="file">{{ m.cookieFile }}</ToggleGroupItem>
-    </ToggleGroup>
-    <Field v-if="mode === 'paste'" :data-invalid="error ? true : undefined" class="w-[min(100%,32rem)]">
-      <FieldLabel for="cookie-text">{{ m.cookieExport }}</FieldLabel>
-      <Textarea id="cookie-text" v-model="pasted" name="cookie-text" autocomplete="off" :spellcheck="false"
-        placeholder="# Netscape HTTP Cookie File" :aria-invalid="!!error" :aria-describedby="error ? 'cookie-error' : undefined" />
-    </Field>
-    <div v-else class="file-choice">
-      <input id="cookie-file" ref="fileInput" type="file" accept=".txt,text/plain" class="sr-only" tabindex="-1"
-        :aria-describedby="error ? 'cookie-error' : undefined" @change="pick" />
-      <Button type="button" variant="outline" @click="fileInput?.click()"><FileUp aria-hidden="true" /> {{ m.chooseCookieFile }}</Button>
-      <span>{{ fileName || m.noFileChosen }}</span>
+    <div class="cookie-head">
+      <label for="cookie-text" class="setting-label">{{ m.cookies }}</label>
+      <span class="cookie-state" :data-problem="state.problem || undefined">{{ state.text }}</span>
     </div>
+    <Textarea id="cookie-text" v-model="pasted" name="cookie-text" autocomplete="off" :spellcheck="false"
+      placeholder="# Netscape HTTP Cookie File" :aria-invalid="!!error" :aria-describedby="error ? 'cookie-error' : undefined" />
     <FieldError v-if="error" id="cookie-error" role="alert">{{ error }}</FieldError>
-    <Button type="submit" :disabled="saving">{{ saving ? m.saving : props.configured ? m.replaceCookies : m.saveCookies }}</Button>
+    <div class="cookie-actions">
+      <input ref="file" type="file" accept=".txt,text/plain" class="sr-only" tabindex="-1" :aria-label="m.uploadCookieFile" @change="upload" />
+      <Button type="button" variant="outline" :disabled="saving" @click="file?.click()"><Upload aria-hidden="true" /> {{ m.uploadCookieFile }}</Button>
+      <Button type="submit" :disabled="saving || !pasted.trim()">{{ saving ? m.saving : configured ? m.replaceCookies : m.saveCookies }}</Button>
+    </div>
   </form>
 </template>

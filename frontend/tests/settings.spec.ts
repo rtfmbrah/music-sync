@@ -56,7 +56,8 @@ test("warns when YouTube rejected the cookies and leads to replacing them", asyn
   await page.getByRole("link", { name: "Replace cookies" }).click()
   await expect(page).toHaveURL(/#\/settings\/connections#cookies$/)
   await expect(page.getByText(/Rejected by YouTube, 9 Dec 2026/)).toBeVisible()
-  await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeInViewport()
+  await expect(page.getByLabel("Cookies", { exact: true })).toBeInViewport()
+  await expect(page.getByRole("list", { name: "Connections" }).getByRole("button", { name: /YouTube.*Cookies rejected/ })).toBeVisible()
 })
 
 test("preserves a legacy second interval when only toggling the schedule", async ({ page }) => {
@@ -199,11 +200,11 @@ test("browses the service's folders to choose a library folder", async ({ page }
 test("saves pasted or uploaded cookies without showing them again", async ({ page }) => {
   const writes = await mockApi(page, { noCookies: true })
   await page.goto("/#/settings/connections")
-  const section = page.getByRole("region", { name: "YouTube cookies" })
+  const section = page.getByRole("region", { name: "YouTube" })
+  await expect(section.getByText("No cookies", { exact: true })).toBeVisible()
   const save = section.getByRole("button", { name: "Save cookies" })
-  await save.click()
-  await expect(section.getByText("Paste the export or choose a file.")).toBeVisible()
-  const text = section.getByLabel("Cookie export")
+  await expect(save).toBeDisabled()
+  const text = section.getByLabel("Cookies", { exact: true })
   await text.fill("name=value")
   await save.click()
   await expect(section.getByText(/This is not a Netscape cookie export/)).toBeVisible()
@@ -217,16 +218,102 @@ test("saves pasted or uploaded cookies without showing them again", async ({ pag
   expect(writes).toContainEqual({ cookies: pasted.trimStart() })
   await expect(text).toHaveValue("")
   await expect(section.getByRole("button", { name: "Replace cookies" })).toBeVisible()
+  await expect(section.getByText("Saved", { exact: true })).toBeVisible()
 
-  await section.getByRole("button", { name: "File", exact: true }).click()
-  await expect(section.getByText("No file chosen")).toBeVisible()
+  // An uploaded file saves at once.
   const exported = "# Netscape HTTP Cookie File\n.example.test\tTRUE\t/\tFALSE\t0\tfixture\tfile_marker\n"
   await section.locator("input[type=file]").setInputFiles({ name: "export.txt", mimeType: "text/plain", buffer: Buffer.from(exported) })
-  await expect(section.getByText("export.txt")).toBeVisible()
-  await section.getByRole("button", { name: "Replace cookies" }).click()
   await expect.poll(() => writes).toContainEqual({ cookies: exported })
-  await expect(section.getByText("No file chosen")).toBeVisible()
   await expect(page.getByText(/file_marker|pasted_marker/)).toHaveCount(0)
+})
+
+test("shows each connection at a glance and leads to its settings", async ({ page }) => {
+  await mockApi(page, { navidrome: true })
+  let checks = 0
+  await page.route("**/api/settings/navidrome/check", (route) => {
+    checks++
+    return route.fulfill({ json: { version: "0.65.0" } })
+  })
+  await page.goto("/#/settings/connections")
+  const overview = page.getByRole("list", { name: "Connections" })
+  await expect(overview.getByRole("button", { name: "YouTube Signed in" })).toBeVisible()
+  await expect(overview.getByRole("button", { name: "Navidrome Publishing off" })).toBeVisible()
+  await expect.poll(() => checks).toBe(1)
+  await overview.getByRole("button", { name: /Navidrome/ }).click()
+  await expect(page.getByRole("heading", { name: "Navidrome" })).toBeFocused()
+  await expect(page.getByRole("heading", { name: "Navidrome" })).toBeInViewport()
+  await page.getByRole("button", { name: "Refresh connections" }).click()
+  await expect.poll(() => checks).toBe(2)
+
+  // Navidrome that does not answer gets a cross.
+  await page.route("**/api/settings/navidrome/check", route => route.fulfill({ status: 503, json: { message: "Navidrome is unavailable." } }))
+  await page.getByRole("button", { name: "Refresh connections" }).click()
+  await expect(overview.getByRole("button", { name: "Navidrome Not reachable" })).toBeVisible()
+})
+
+test("sets up Navidrome with a sign-in it never shows and forgets it for a new address", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.goto("/#/settings/connections")
+  const section = page.getByRole("region", { name: "Navidrome" })
+  await expect(page.getByRole("list", { name: "Connections" }).getByRole("button", { name: "Navidrome Not set up" })).toBeVisible()
+  const publish = section.getByRole("switch", { name: "Publish playlists" })
+  await expect(publish).toBeDisabled()
+
+  await section.getByLabel("Address").fill("http://navidrome.example.test")
+  await section.getByRole("button", { name: "Save changes" }).click()
+  await expect(section.getByText("Enter an https address. Plain http works only on this machine.")).toBeVisible()
+  await section.getByLabel("Address").fill("https://navidrome.example.test")
+  await section.getByLabel("Library path in Navidrome").fill("/music")
+  await section.getByLabel("User").fill("listener")
+  const password = section.getByLabel("Password", { exact: true })
+  await password.fill("fixture-secret")
+  await section.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("Navidrome saved")).toBeVisible()
+  expect(writes).toContainEqual({ options: { navidrome_url: "https://navidrome.example.test", navidrome_library_prefix: "/music",
+    navidrome_user: "listener", navidrome_password: "(secret)" } })
+  await expect(password).toHaveValue("")
+  await expect(password).toHaveAttribute("placeholder", "Stored")
+  await expect(section.getByRole("button", { name: "Save changes" })).toBeDisabled()
+
+  await publish.click()
+  await expect.poll(() => writes.at(-1)).toEqual({ options: { navidrome_publish: true } })
+  await expect(page.getByRole("list", { name: "Connections" }).getByRole("button", { name: "Navidrome Publishing" })).toBeVisible()
+
+  // A new address forgets the sign-in given for the old one.
+  await section.getByLabel("Address").fill("https://music.example.test")
+  await expect(section.getByText("A new address removes the stored sign-in.")).toBeVisible()
+  await section.getByRole("button", { name: "Save changes" }).click()
+  await expect(password).toHaveAttribute("placeholder", "")
+  await section.getByRole("button", { name: "Forget connection" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Forget connection" }).click()
+  await expect.poll(() => writes.at(-1)).toBe("forget-navidrome")
+  await expect(section.getByLabel("Address")).toHaveValue("")
+})
+
+test("shows what the environment sets and saves the rest as it changes", async ({ page }) => {
+  const writes = await mockApi(page, { envSet: ["pace_seconds", "navidrome_url"] })
+  await page.goto("/#/settings/connections")
+  const pace = page.getByLabel("Between requests")
+  await expect(pace).toBeDisabled()
+  await expect(pace).toHaveAccessibleDescription("Set by environment variables")
+  await expect(page.getByLabel("Address")).toBeDisabled()
+
+  await page.getByRole("switch", { name: "YouTube Music web API" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ options: { youtube_music: false } })
+  await expect(page.getByRole("switch", { name: "YouTube Music web API" })).not.toBeChecked()
+  const budget = page.getByLabel("Requests per hour")
+  await budget.fill("0")
+  await budget.press("Enter")
+  await expect(budget).toHaveAccessibleDescription("Enter a whole number of at least 1 per hour.")
+  await budget.fill("120")
+  await budget.press("Enter")
+  await expect.poll(() => writes.at(-1)).toEqual({ options: { hourly_budget: 120 } })
+  await expect(budget).not.toHaveAttribute("aria-invalid", "true")
+  const cooldown = page.getByLabel("Pause after a limit")
+  await expect(cooldown).toHaveValue("30")
+  await cooldown.fill("45")
+  await cooldown.blur()
+  await expect.poll(() => writes.at(-1)).toEqual({ options: { cooldown_seconds: 2700 } })
 })
 
 test("switches theme and accent and keeps them for the next visit", async ({ page }) => {
@@ -265,7 +352,7 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   await expect(tabs.getByRole("link", { name: "Sync" })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("heading", { name: "Schedule" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Log", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Refresh status" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Refresh connections" })).toHaveCount(0)
 
   await tabs.getByRole("link", { name: "Connections" }).click()
   await expect(page).toHaveURL(/#\/settings\/connections$/)
@@ -278,8 +365,8 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   })
   await expect.poll(under).toBeLessThan(1)
   await expect(tabs.getByRole("link", { name: "Sync" })).not.toHaveAttribute("aria-current")
-  await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Refresh status" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "YouTube" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Refresh connections" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Schedule" })).toHaveCount(0)
 
   await tabs.getByRole("link", { name: "Library" }).click()
@@ -288,4 +375,15 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   await expect(page.getByText("Accent colour")).toBeVisible()
   await page.goBack()
   await expect(page.getByRole("heading", { name: "Library folder" })).toBeVisible()
+})
+
+test("fills the Navidrome form with what is stored", async ({ page }) => {
+  await mockApi(page, { navidrome: true })
+  await page.goto("/#/settings/connections")
+  const section = page.getByRole("region", { name: "Navidrome" })
+  await expect(section.getByLabel("Address")).toHaveValue("https://navidrome.example.test")
+  await expect(section.getByLabel("User")).toHaveValue("listener")
+  await expect(section.getByLabel("Password", { exact: true })).toHaveAttribute("placeholder", "Stored")
+  await expect(section.getByRole("button", { name: "Save changes" })).toBeDisabled()
+  await expect(section.getByRole("button", { name: "Forget connection" })).toBeVisible()
 })

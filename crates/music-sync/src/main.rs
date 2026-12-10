@@ -13,6 +13,7 @@ mod review;
 mod schedule;
 mod setup;
 mod sources;
+mod stored;
 mod tracks;
 #[cfg(feature = "web")]
 mod web;
@@ -33,7 +34,7 @@ fn main() -> ExitCode {
 
 /// Runs a command. False when it finished but found something the exit status should report.
 fn run(cli: Cli) -> Result<bool> {
-    let config = Config::from_env()?;
+    let config = Config::load()?;
     let app = || config.initialize();
     match cli.command {
         Action::Cookies { command } => setup::cookies(&config, &command),

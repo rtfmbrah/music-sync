@@ -61,7 +61,7 @@ fn collage(state: &model::State, source: &Source) -> Vec<String> {
 
 pub(super) async fn sources(State(web): State<Web>) -> Response {
     work(move || {
-        let state = web.app.snapshot()?;
+        let state = web.app().snapshot()?;
         Ok(json!(
             state
                 .sources
@@ -122,10 +122,10 @@ impl SourceInput {
 pub(super) async fn add_source(State(web): State<Web>, Json(input): Json<SourceInput>) -> Response {
     work(move || {
         let source = web
-            .app
+            .app()
             .add_source(input.kind()?, &input.url, input.name.clone())?;
         Ok(source_view(&match input.manual_only {
-            Some(manual_only) => web.app.set_manual_only(source.id, manual_only)?,
+            Some(manual_only) => web.app().set_manual_only(source.id, manual_only)?,
             None => source,
         }))
     })
@@ -139,10 +139,10 @@ pub(super) async fn update_source(
 ) -> Response {
     work(move || {
         let source = web
-            .app
+            .app()
             .update_source(id, input.kind()?, &input.url, input.name.clone())?;
         Ok(source_view(&match input.manual_only {
-            Some(manual_only) => web.app.set_manual_only(id, manual_only)?,
+            Some(manual_only) => web.app().set_manual_only(id, manual_only)?,
             None => source,
         }))
     })
@@ -150,12 +150,12 @@ pub(super) async fn update_source(
 }
 
 pub(super) async fn remove_source(State(web): State<Web>, Path(id): Path<u64>) -> Response {
-    done(move || web.app.remove_source(id)).await
+    done(move || web.app().remove_source(id)).await
 }
 
 pub(super) async fn playlist(State(web): State<Web>, Path(id): Path<u64>) -> Response {
     work(move || {
-        let state = web.app.snapshot()?;
+        let state = web.app().snapshot()?;
         let source = state.sources.get(&id).filter(|source| source.kind != Kind::Track).ok_or(Error::NotFound)?;
         let entries = |items: &[music_sync_core::playlist::Entry]| items.iter().map(|entry| {
             let asset = state.assets.get(state.aliases.get(&entry.track_id).unwrap_or(&entry.track_id));
@@ -195,7 +195,7 @@ pub(super) async fn edit_playlist(
     Json(input): Json<PlaylistEdit>,
 ) -> Response {
     done(move || {
-        web.app.edit_playlist_exact(
+        web.app().edit_playlist_exact(
             id,
             input.revision.parse().map_err(|_| Error::Invalid)?,
             input.entries,
@@ -209,7 +209,7 @@ pub(super) async fn reset_playlist(
     Path(id): Path<u64>,
     Query(input): Query<Revision>,
 ) -> Response {
-    done(move || web.app.reset_playlist(id, Some(input.revision))).await
+    done(move || web.app().reset_playlist(id, Some(input.revision))).await
 }
 
 pub(super) async fn accept_snapshot(
@@ -217,11 +217,11 @@ pub(super) async fn accept_snapshot(
     Path(id): Path<u64>,
     Query(input): Query<Revision>,
 ) -> Response {
-    done(move || web.app.accept_snapshot(id, Some(input.revision))).await
+    done(move || web.app().accept_snapshot(id, Some(input.revision))).await
 }
 
 pub(super) async fn accept_remote(State(web): State<Web>, Path(id): Path<u64>) -> Response {
-    done(move || web.app.accept_remote_state(id)).await
+    done(move || web.app().accept_remote_state(id)).await
 }
 
 #[cfg(test)]

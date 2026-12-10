@@ -33,6 +33,27 @@ pub struct Navidrome {
     jellyfin_token: Option<String>,
 }
 
+/// A Navidrome address the client accepts: https, or plain http on this machine, without
+/// credentials, query or fragment.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for any other address.
+pub fn server_url(url: &str) -> Result<Url> {
+    let url = Url::parse(url).map_err(|_| Error::Invalid)?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !(url.scheme() == "https"
+            || (url.scheme() == "http"
+                && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(url)
+}
+
 impl Navidrome {
     pub fn new(
         url: &str,
@@ -40,17 +61,7 @@ impl Navidrome {
         credentials: Credentials,
         jellyfin_token: Option<String>,
     ) -> Result<Self> {
-        let url = Url::parse(url).map_err(|_| Error::Invalid)?;
-        if !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || !(url.scheme() == "https"
-                || (url.scheme() == "http"
-                    && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
-        {
-            return Err(Error::Invalid);
-        }
+        let url = server_url(url)?;
         let client = Client::builder()
             .no_proxy()
             .redirect(Policy::none())

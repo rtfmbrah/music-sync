@@ -61,6 +61,49 @@ export interface Schedule {
   next_run_at: string | null
 }
 
+/** A setting and whether an environment variable sets it, so the Web UI cannot change it. */
+export interface Setting<T> {
+  value: T
+  env: boolean
+}
+
+/** Settings → Connections and Library. Passwords and tokens are only ever reported as stored. */
+export interface Options {
+  youtube: {
+    youtube_music: Setting<boolean>
+    pace_seconds: Setting<number>
+    hourly_budget: Setting<number>
+    cooldown_seconds: Setting<number>
+  }
+  navidrome: {
+    url: Setting<string | null>
+    library_prefix: Setting<string | null>
+    sign_in: { env: boolean; kind: "key" | "password" | null; user: string | null; password_stored: boolean; api_key_stored: boolean }
+    jellyfin_token: { env: boolean; stored: boolean }
+    publish: Setting<boolean>
+    ready: boolean
+  }
+  library: { lyrics: Setting<boolean>; deezer: Setting<boolean>; playlist_files: Setting<boolean> }
+}
+
+/** A change to the settings. An empty text removes what was stored. */
+export type OptionsChange = Partial<{
+  youtube_music: boolean
+  lyrics: boolean
+  deezer: boolean
+  playlist_files: boolean
+  pace_seconds: number
+  hourly_budget: number
+  cooldown_seconds: number
+  navidrome_url: string
+  navidrome_library_prefix: string
+  navidrome_user: string
+  navidrome_password: string
+  navidrome_api_key: string
+  jellyfin_token: string
+  navidrome_publish: boolean
+}>
+
 export interface PlaylistEntry {
   id: string
   track_id: string
@@ -273,6 +316,10 @@ export const api = {
   moveLibrary: (path: string) => request<Pick<Job, "id">>("/settings/library", "PUT", { path }),
   folders: (path: string) => request<FolderListing>(`/folders?path=${encodeURIComponent(path)}`),
   saveCookies: (content: string) => request<void>("/settings/cookies", "PUT", { content }),
+  options: () => request<Options>("/settings/options"),
+  saveOptions: (change: OptionsChange) => request<Options>("/settings/options", "PUT", change),
+  forgetNavidrome: () => request<Options>("/settings/navidrome", "DELETE"),
+  checkNavidrome: () => request<{ version: string | null }>("/settings/navidrome/check", "POST"),
   sync: (source_id?: number) => request<Pick<Job, "id">>("/sync", "POST", { source_id }),
   candidates: () => request<Candidate[]>("/candidates"),
   review: () => request<ReviewGroup[]>("/review"),

@@ -69,6 +69,34 @@ impl App {
         }
     }
 
+    /// The same catalog, log and request budget with new tools, publishing target and pacing,
+    /// for settings the owner changed while the service runs. Jobs already running keep the
+    /// parts they started with.
+    #[must_use]
+    pub fn reconfigured(
+        &self,
+        media: Arc<dyn Acquirer>,
+        files: Arc<dyn LibraryFiles>,
+        target: Option<Arc<dyn PlaylistTarget>>,
+        pacing: Pacing,
+    ) -> Self {
+        Self {
+            media,
+            files,
+            target,
+            pacing: Pacing {
+                hourly_requests: pacing.hourly_requests.max(1),
+                ..pacing
+            },
+            ..self.clone()
+        }
+    }
+
+    /// Where progress and warnings go, for tools built after the application.
+    pub fn events(&self) -> Arc<dyn Events> {
+        Arc::clone(&self.events)
+    }
+
     pub fn snapshot(&self) -> Result<State> {
         self.store.load()
     }

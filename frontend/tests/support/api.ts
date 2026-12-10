@@ -57,6 +57,9 @@ export interface MockOptions {
   deleted?: boolean
   /** YouTube rejected the cookies. */
   cookiesRejected?: boolean
+  /** Navidrome is set up with a stored password, and these settings come from the environment. */
+  navidrome?: boolean
+  envSet?: ("lyrics" | "pace_seconds" | "navidrome_url")[]
 }
 
 /**
@@ -93,6 +96,34 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
   )
   const writes: unknown[] = []
   let cookiesConfigured = !options.noCookies
+  const env = new Set(options.envSet ?? [])
+  const set = <T>(value: T, name: string) => ({ value, env: env.has(name as never) })
+  // The service's settings. Secrets are only ever reported as stored.
+  const settings = {
+    youtube_music: true, lyrics: true, deezer: true, playlist_files: true,
+    pace_seconds: 8, hourly_budget: 250, cooldown_seconds: 1800,
+    navidrome_url: options.navidrome ? "https://navidrome.example.test" : null as string | null,
+    navidrome_library_prefix: options.navidrome ? "/music" : null as string | null,
+    navidrome_user: options.navidrome ? "listener" : null as string | null,
+    navidrome_publish: false,
+  }
+  const secrets = new Set<string>(options.navidrome ? ["navidrome_password"] : [])
+  const ready = () => !!settings.navidrome_url && !!settings.navidrome_library_prefix
+    && (secrets.has("navidrome_api_key") || (!!settings.navidrome_user && secrets.has("navidrome_password")))
+  const optionsView = () => ({
+    youtube: {
+      youtube_music: set(settings.youtube_music, "youtube_music"), pace_seconds: set(settings.pace_seconds, "pace_seconds"),
+      hourly_budget: set(settings.hourly_budget, "hourly_budget"), cooldown_seconds: set(settings.cooldown_seconds, "cooldown_seconds"),
+    },
+    navidrome: {
+      url: set(settings.navidrome_url, "navidrome_url"), library_prefix: set(settings.navidrome_library_prefix, "navidrome_library_prefix"),
+      sign_in: { env: false, kind: secrets.has("navidrome_api_key") ? "key" : settings.navidrome_user ? "password" : null, user: settings.navidrome_user,
+        password_stored: secrets.has("navidrome_password"), api_key_stored: secrets.has("navidrome_api_key") },
+      jellyfin_token: { env: false, stored: secrets.has("jellyfin_token") },
+      publish: set(settings.navidrome_publish, "navidrome_publish"), ready: ready(),
+    },
+    library: { lyrics: set(settings.lyrics, "lyrics"), deezer: set(settings.deezer, "deezer"), playlist_files: set(settings.playlist_files, "playlist_files") },
+  })
   // A synthetic file system of the machine that runs the service.
   const tree: Record<string, string[]> = {
     "/": ["home", "srv"],
@@ -209,10 +240,46 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
     }
     if (path === "/api/status")
       return route.fulfill({ json: { tracks: assets.length, albums: 1, assets, settings: {
-        cookies_configured: cookiesConfigured, navidrome_configured: false, sync_interval_seconds: 21_600,
+        cookies_configured: cookiesConfigured, navidrome_configured: settings.navidrome_publish && ready(), sync_interval_seconds: 21_600,
         cookies_rejected_at: options.cookiesRejected ? "2026-12-09T19:00:00+00:00" : null,
         log_file: "/state/music-sync/sync.log",
       } } })
+    if (path === "/api/settings/options") {
+      if (method === "PUT") {
+        const change = request.postDataJSON() as Record<string, unknown>
+        writes.push({ options: Object.fromEntries(Object.entries(change).map(([key, value]) =>
+          [key, /password|key|token/.test(key) && value ? "(secret)" : value])) })
+        if (Object.keys(change).some(key => env.has(key as never)))
+          return route.fulfill({ status: 409, json: { message: "Set by environment variables." } })
+        if (typeof change.navidrome_url === "string" && change.navidrome_url && !change.navidrome_url.startsWith("https://"))
+          return route.fulfill({ status: 400, json: { message: "Enter an https address. Plain http works only on this machine." } })
+        if (typeof change.navidrome_url === "string" && change.navidrome_url !== settings.navidrome_url) {
+          secrets.clear()
+          settings.navidrome_user = null
+        }
+        for (const [key, value] of Object.entries(change)) {
+          if (["navidrome_password", "navidrome_api_key", "jellyfin_token"].includes(key)) {
+            if (value) secrets.add(key)
+            else secrets.delete(key)
+          } else {
+            (settings as Record<string, unknown>)[key] = value === "" ? null : value
+          }
+        }
+        if (change.navidrome_publish && !ready()) {
+          settings.navidrome_publish = false
+          return route.fulfill({ status: 400, json: { message: "Add the address, the library path and a sign-in before publishing." } })
+        }
+      }
+      return route.fulfill({ json: optionsView() })
+    }
+    if (path === "/api/settings/navidrome" && method === "DELETE") {
+      writes.push("forget-navidrome")
+      Object.assign(settings, { navidrome_url: null, navidrome_library_prefix: null, navidrome_user: null, navidrome_publish: false })
+      secrets.clear()
+      return route.fulfill({ json: optionsView() })
+    }
+    if (path === "/api/settings/navidrome/check")
+      return ready() ? route.fulfill({ json: { version: "0.65.0" } }) : route.fulfill({ status: 404, json: { message: "Not found." } })
     if (path === "/api/settings/schedule") {
       if (method === "PUT") {
         writes.push(request.postDataJSON())

@@ -1,4 +1,9 @@
-use std::{net::SocketAddr, path::PathBuf, sync::Arc, task::Poll};
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError, RwLock},
+    task::Poll,
+};
 
 use axum::{
     Json, Router,
@@ -6,7 +11,7 @@ use axum::{
     http::{StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use music_sync_app::{
     App, MAX_OWN_COVER,
@@ -19,6 +24,7 @@ use crate::config::Config;
 mod folders;
 mod guard;
 mod media;
+mod options;
 mod review;
 mod settings;
 mod sources;
@@ -29,6 +35,7 @@ use media::{
     cover, reset_cover, set_cover, set_track_cover, track_audio, track_cover, track_lyrics,
     use_youtube_cover,
 };
+use options::{check_navidrome, forget_navidrome, options, save_options};
 use review::{
     MAX_UPLOAD, candidate_action, candidates, edit_metadata, replace_from_library, replace_track,
     review, search_replacements, upload_replacement,
@@ -44,9 +51,12 @@ use sources::{
 
 #[derive(Clone)]
 struct Web {
-    app: App,
+    /// The application and the settings it was built from. Saving settings replaces both, so
+    /// the next request and the next job use them; a job already running keeps its own.
+    running: Arc<RwLock<Running>>,
+    /// Held while settings are read, changed and stored, so two saves do not undo each other.
+    settings: Arc<Mutex<()>>,
     cookie_file: PathBuf,
-    navidrome_configured: bool,
     sync_interval_seconds: u64,
     log_file: PathBuf,
     frontend: PathBuf,
@@ -54,6 +64,34 @@ struct Web {
     allowed_hosts: Arc<Vec<String>>,
     /// Private folder for uploaded files until they are copied into the library.
     uploads: PathBuf,
+}
+
+#[derive(Clone)]
+struct Running {
+    app: App,
+    config: Config,
+}
+
+impl Web {
+    fn running(&self) -> Running {
+        // Only whole values are ever stored, so one a panicking writer left behind is intact.
+        self.running
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn app(&self) -> App {
+        self.running().app
+    }
+
+    /// Rebuilds the application from the settings as they are now stored.
+    fn reload(&self) -> Result<()> {
+        let config = Config::load()?;
+        let app = config.reconfigure(&self.app())?;
+        *self.running.write().unwrap_or_else(PoisonError::into_inner) = Running { app, config };
+        Ok(())
+    }
 }
 
 /// Where the interface listens and which host names reach it.
@@ -72,10 +110,13 @@ pub fn run(app: App, config: &Config, listen: &Listen, frontend: PathBuf) -> Res
         .build()
         .map_err(|_| Error::Tool)?;
     let state = Web {
-        app,
+        running: Arc::new(RwLock::new(Running {
+            app,
+            config: config.clone(),
+        })),
+        settings: Arc::default(),
         frontend,
         cookie_file: config.cookie_file.clone(),
-        navidrome_configured: config.publishing_enabled(),
         sync_interval_seconds: config.interval.as_secs(),
         log_file: config.state.join("sync.log"),
         uploads: config.state.join("uploads"),
@@ -88,7 +129,7 @@ pub fn run(app: App, config: &Config, listen: &Listen, frontend: PathBuf) -> Res
                 .collect(),
         ),
     };
-    let scheduler = state.app.clone();
+    let scheduler = state.clone();
     let router = router(state);
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(listen.address)
@@ -101,7 +142,7 @@ pub fn run(app: App, config: &Config, listen: &Listen, frontend: PathBuf) -> Res
         }
         tokio::spawn(async move {
             loop {
-                let app = scheduler.clone();
+                let app = scheduler.app();
                 match tokio::task::spawn_blocking(move || app.run_scheduled_if_due()).await {
                     Ok(Ok(_) | Err(Error::Busy)) => {}
                     _ => eprintln!("Scheduled synchronization could not start. Retrying later."),
@@ -170,6 +211,9 @@ fn router(state: Web) -> Router {
         .route("/api/settings/schedule", get(schedule).put(set_schedule))
         .route("/api/settings/library", get(library_dir).put(move_library))
         .route("/api/settings/cookies", put(save_cookies))
+        .route("/api/settings/options", get(options).put(save_options))
+        .route("/api/settings/navidrome", delete(forget_navidrome))
+        .route("/api/settings/navidrome/check", post(check_navidrome))
         .route("/api/folders", get(list_folders))
         .route("/api/candidates", get(candidates))
         .route("/api/review", get(review))
