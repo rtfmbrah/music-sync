@@ -14,7 +14,14 @@ use music_sync_app::{
 use music_sync_core::{Metadata, import::container_for, m3u::FOLDER as PLAYLIST_FOLDER, video_id};
 
 use super::Media;
-use super::acquire::track;
+use super::acquire::{image_type, track};
+
+/// Image types a playlist cover beside its file is written as, with their extensions.
+const COVER_TYPES: &[(&str, &str)] = &[
+    ("image/jpeg", "jpg"),
+    ("image/png", "png"),
+    ("image/webp", "webp"),
+];
 
 const EXTENSIONS: &[&str] = &["opus", "m4a", "mp3", "flac", "ogg", "aac", "wav"];
 
@@ -200,31 +207,36 @@ impl LibraryFiles for Media {
     }
 
     fn write_playlist(&self, file: &str, content: &str) -> Result<()> {
-        let roots = self.roots();
-        let folder = roots.music.join(PLAYLIST_FOLDER);
-        let target = playlist_file(&folder, file)?;
-        fs::create_dir_all(&folder).map_err(|_| Error::Storage)?;
-        let mut staged =
-            tempfile::NamedTempFile::new_in(&roots.staging).map_err(|_| Error::Storage)?;
-        staged
-            .write_all(content.as_bytes())
-            .and_then(|()| {
-                staged
-                    .as_file()
-                    .set_permissions(fs::Permissions::from_mode(0o644))
-            })
-            .and_then(|()| staged.as_file().sync_all())
-            .map_err(|_| Error::Storage)?;
-        staged.persist(&target).map_err(|_| Error::Storage)?;
-        Ok(())
+        let target = playlist_file(&self.roots().music.join(PLAYLIST_FOLDER), file)?;
+        self.put_in_playlist_folder(&target, content.as_bytes())
+    }
+
+    fn write_playlist_cover(&self, file: &str, image: &[u8]) -> Result<()> {
+        let playlist = playlist_file(&self.roots().music.join(PLAYLIST_FOLDER), file)?;
+        let extension = image_type(image)
+            .and_then(|kind| COVER_TYPES.iter().find(|(known, _)| *known == kind))
+            .map(|(_, extension)| *extension)
+            .ok_or(Error::Invalid)?;
+        // A cover of another type would compete with this one for the same playlist.
+        for (_, other) in COVER_TYPES.iter().filter(|(_, other)| *other != extension) {
+            remove_if_present(&playlist.with_extension(other))?;
+        }
+        self.put_in_playlist_folder(&playlist.with_extension(extension), image)
     }
 
     fn remove_playlist(&self, file: &str) -> Result<()> {
-        let target = playlist_file(&self.roots().music.join(PLAYLIST_FOLDER), file)?;
-        match fs::remove_file(target) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Error::Storage),
-            _ => Ok(()),
+        remove_if_present(&playlist_file(
+            &self.roots().music.join(PLAYLIST_FOLDER),
+            file,
+        )?)
+    }
+
+    fn remove_playlist_cover(&self, file: &str) -> Result<()> {
+        let playlist = playlist_file(&self.roots().music.join(PLAYLIST_FOLDER), file)?;
+        for (_, extension) in COVER_TYPES {
+            remove_if_present(&playlist.with_extension(extension))?;
         }
+        Ok(())
     }
 
     fn remove_from(&self, root: &Path, path: &str) -> Result<()> {
@@ -285,10 +297,84 @@ impl Media {
     }
 }
 
+fn remove_if_present(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Error::Storage),
+        _ => Ok(()),
+    }
+}
+
+impl Media {
+    /// Writes `bytes` to `target` in the playlist folder through staging, readable by the
+    /// media server.
+    fn put_in_playlist_folder(&self, target: &Path, bytes: &[u8]) -> Result<()> {
+        let roots = self.roots();
+        fs::create_dir_all(roots.music.join(PLAYLIST_FOLDER)).map_err(|_| Error::Storage)?;
+        let mut staged =
+            tempfile::NamedTempFile::new_in(&roots.staging).map_err(|_| Error::Storage)?;
+        staged
+            .write_all(bytes)
+            .and_then(|()| {
+                staged
+                    .as_file()
+                    .set_permissions(fs::Permissions::from_mode(0o644))
+            })
+            .and_then(|()| staged.as_file().sync_all())
+            .map_err(|_| Error::Storage)?;
+        staged.persist(target).map_err(|_| Error::Storage)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::playlist_file;
-    use std::path::Path;
+    use crate::local::{Media, Tools};
+    use music_sync_app::ports::{Error, LibraryFiles};
+    use std::{fs, path::Path};
+
+    #[test]
+    fn a_playlist_cover_sits_beside_its_file_in_one_image_type() {
+        let scratch = tempfile::tempdir().unwrap();
+        let music = scratch.path().join("music");
+        let tool = || "/nonexistent/tool".into();
+        let tools = Tools {
+            yt_dlp: tool(),
+            ffmpeg: tool(),
+            ffprobe: tool(),
+            fpcalc: tool(),
+        };
+        let media = Media::new(
+            tools,
+            None,
+            &music,
+            None,
+            scratch.path().join("covers"),
+            false,
+            false,
+        )
+        .unwrap();
+        let folder = music.join("_playlists");
+        let jpeg = [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+        media
+            .write_playlist_cover("Night Drive.m3u", &jpeg)
+            .unwrap();
+        assert_eq!(fs::read(folder.join("Night Drive.jpg")).unwrap(), jpeg);
+        let png = b"\x89PNG\r\n\x1a\n synthetic";
+        media.write_playlist_cover("Night Drive.m3u", png).unwrap();
+        assert!(!folder.join("Night Drive.jpg").exists());
+        assert!(folder.join("Night Drive.png").is_file());
+        assert_eq!(
+            media.write_playlist_cover("Night Drive.m3u", b"not an image"),
+            Err(Error::Invalid)
+        );
+        assert_eq!(
+            media.write_playlist_cover("../Night Drive.m3u", &jpeg),
+            Err(Error::Invalid)
+        );
+        media.remove_playlist_cover("Night Drive.m3u").unwrap();
+        assert!(fs::read_dir(&folder).unwrap().next().is_none());
+    }
 
     #[test]
     fn playlist_files_stay_plain_names_inside_the_playlist_folder() {

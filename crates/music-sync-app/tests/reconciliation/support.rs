@@ -123,6 +123,8 @@ pub(crate) struct Library {
     pub(super) during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Covers the owner chose for sources, and the images embedded in library files.
     pub(super) own_covers: Mutex<BTreeMap<u64, Vec<u8>>>,
+    /// Playlist covers cached from YouTube, by source, with the address they came from.
+    pub(super) youtube_covers: Mutex<BTreeMap<u64, String>>,
     pub(super) embedded: Mutex<Vec<(String, Vec<u8>)>>,
 }
 
@@ -152,6 +154,11 @@ impl Library {
 }
 
 impl Library {
+    /// Gives a playlist on YouTube a cover image at `url`.
+    pub(crate) fn set_playlist_cover(&self, id: &str, url: &str) {
+        self.snapshots.lock().unwrap().get_mut(id).unwrap().cover = Some(url.into());
+    }
+
     pub(crate) fn hide_unavailable(&self, id: &str, hidden: usize) {
         self.snapshots
             .lock()
@@ -323,11 +330,20 @@ impl Acquirer for Library {
             Artwork::Deezer
         })
     }
-    fn cache_cover(&self, _: u64, _: &str) -> Result<()> {
-        unreachable!("synthetic snapshot has no cover")
+    fn cache_cover(&self, source_id: u64, url: &str) -> Result<()> {
+        self.youtube_covers
+            .lock()
+            .unwrap()
+            .insert(source_id, url.into());
+        Ok(())
     }
-    fn cover(&self, _: u64) -> Result<Vec<u8>> {
-        unreachable!("synthetic snapshot has no cover")
+    fn cover(&self, source_id: u64) -> Result<Vec<u8>> {
+        self.youtube_covers
+            .lock()
+            .unwrap()
+            .get(&source_id)
+            .map(|url| format!("image from {url}").into_bytes())
+            .ok_or(Error::NotFound)
     }
     fn store_own_cover(&self, source_id: u64, image: &[u8]) -> Result<()> {
         self.own_covers

@@ -104,3 +104,34 @@ fn local_playlists_sync_without_youtube_and_download_only_missing_video_ids() {
         .collect();
     assert_eq!(tracks, [local, A.to_owned()]);
 }
+
+#[test]
+fn a_chosen_cover_lies_beside_the_playlist_file_for_navidrome() {
+    let f = fixture();
+    library_track(&f, &audio("a.m4a", "aac", 128, 200, Some(A), "A"));
+    let id = local_playlist(&f, "Mix", &[A]);
+    f.app.sync(None).unwrap();
+    let covers = || f.files.covers.lock().unwrap().clone();
+    // Without a chosen cover Navidrome tiles the covers of the tracks itself.
+    assert!(covers().is_empty());
+
+    f.app.set_source_cover(id, b"first").unwrap();
+    assert_eq!(
+        covers().get("Mix.m3u").map(Vec::as_slice),
+        Some(&b"first"[..])
+    );
+    f.app.set_source_cover(id, b"second").unwrap();
+    assert_eq!(
+        covers().get("Mix.m3u").map(Vec::as_slice),
+        Some(&b"second"[..])
+    );
+
+    f.app.reset_source_cover(id).unwrap();
+    assert!(covers().is_empty());
+    assert!(f.state().playlist_covers.is_empty());
+
+    // A removed playlist takes its cover along.
+    f.app.set_source_cover(id, b"third").unwrap();
+    f.app.remove_source(id).unwrap();
+    assert!(covers().is_empty());
+}

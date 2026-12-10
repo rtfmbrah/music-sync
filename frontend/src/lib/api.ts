@@ -8,6 +8,8 @@ export interface Source {
   cover_url?: string | null
   /** Whether the owner chose the cover. */
   own_cover?: boolean
+  /** Whether the YouTube cover is shown; `null` when YouTube has none for this playlist. */
+  youtube_cover?: boolean | null
   /** Without a cover, those of the first tracks that have one, for a collage. */
   collage?: string[]
   /** Entries of the shared playlist, and how many of them are not in the library yet. */
@@ -69,6 +71,7 @@ export interface Playlist {
   revision: string
   cover_url?: string | null
   own_cover?: boolean
+  youtube_cover?: boolean | null
   collage?: string[]
   has_overlay: boolean
   suspect_count?: number | null
@@ -242,6 +245,7 @@ export const api = {
   removeSource: (id: number) => request<void>(`/sources/${id}`, "DELETE"),
   setSourceCover: (id: number, file: File) => uploadCover(`/sources/${id}/cover`, file),
   resetSourceCover: (id: number) => request<void>(`/sources/${id}/cover`, "DELETE"),
+  useYoutubeCover: (id: number) => request<void>(`/sources/${id}/cover/youtube`, "PUT"),
   setTrackCover: (id: string, file: File) => uploadCover(`/library/${encodeURIComponent(id)}/cover`, file),
   playlist: (id: number) => request<Playlist>(`/sources/${id}/playlist`),
   savePlaylist: (id: number, revision: string, entries: PlaylistEditEntry[]) =>

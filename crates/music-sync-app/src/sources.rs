@@ -28,6 +28,7 @@ impl App {
                 cover_ready: false,
                 cover_origin: None,
                 own_cover: false,
+                youtube_cover: false,
                 cover_version: 0,
                 upstream: Vec::new(),
                 effective: Vec::new(),

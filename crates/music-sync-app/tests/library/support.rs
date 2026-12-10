@@ -72,6 +72,7 @@ pub(crate) struct Media {
     pub(crate) playlist_calls: Mutex<Vec<String>>,
     pub(crate) downloads: Mutex<Vec<String>>,
     pub(crate) retagged: Mutex<Vec<(String, Metadata)>>,
+    own_covers: Mutex<BTreeMap<u64, Vec<u8>>>,
 }
 
 impl Acquirer for Media {
@@ -118,6 +119,25 @@ impl Acquirer for Media {
     fn cover(&self, _: u64) -> Result<Vec<u8>> {
         Err(Error::NotFound)
     }
+    fn store_own_cover(&self, source_id: u64, image: &[u8]) -> Result<()> {
+        self.own_covers
+            .lock()
+            .unwrap()
+            .insert(source_id, image.to_vec());
+        Ok(())
+    }
+    fn own_cover(&self, source_id: u64) -> Result<Vec<u8>> {
+        self.own_covers
+            .lock()
+            .unwrap()
+            .get(&source_id)
+            .cloned()
+            .ok_or(Error::NotFound)
+    }
+    fn remove_own_cover(&self, source_id: u64) -> Result<()> {
+        self.own_covers.lock().unwrap().remove(&source_id);
+        Ok(())
+    }
 }
 
 pub(crate) struct Files {
@@ -134,6 +154,8 @@ pub(crate) struct Files {
     pub(crate) fail_switch: Mutex<bool>,
     pub(crate) fail_playlists: Mutex<bool>,
     pub(crate) playlists: Mutex<BTreeMap<String, String>>,
+    /// Covers beside the playlist files, by playlist file name.
+    pub(crate) covers: Mutex<BTreeMap<String, Vec<u8>>>,
 }
 
 impl Files {
@@ -152,6 +174,7 @@ impl Files {
             fail_switch: Mutex::new(false),
             fail_playlists: Mutex::new(false),
             playlists: Mutex::default(),
+            covers: Mutex::default(),
         }
     }
 }
@@ -172,6 +195,17 @@ impl LibraryFiles for Files {
     }
     fn remove_playlist(&self, file: &str) -> Result<()> {
         self.playlists.lock().unwrap().remove(file);
+        Ok(())
+    }
+    fn write_playlist_cover(&self, file: &str, image: &[u8]) -> Result<()> {
+        self.covers
+            .lock()
+            .unwrap()
+            .insert(file.into(), image.to_vec());
+        Ok(())
+    }
+    fn remove_playlist_cover(&self, file: &str) -> Result<()> {
+        self.covers.lock().unwrap().remove(file);
         Ok(())
     }
     fn root(&self) -> PathBuf {
@@ -350,6 +384,7 @@ pub(crate) fn local_playlist(f: &Fixture, name: &str, tracks: &[&str]) -> u64 {
             cover_ready: false,
             cover_origin: None,
             own_cover: false,
+            youtube_cover: false,
             cover_version: 0,
             upstream: entries.clone(),
             effective: entries,

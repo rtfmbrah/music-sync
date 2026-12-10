@@ -27,6 +27,7 @@ mod sync_log;
 use guard::local_request;
 use media::{
     cover, reset_cover, set_cover, set_track_cover, track_audio, track_cover, track_lyrics,
+    use_youtube_cover,
 };
 use review::{
     MAX_UPLOAD, candidate_action, candidates, edit_metadata, replace_from_library, replace_track,
@@ -160,6 +161,7 @@ fn router(state: Web) -> Router {
                 .delete(reset_cover)
                 .layer(DefaultBodyLimit::max(MAX_OWN_COVER)),
         )
+        .route("/api/sources/:id/cover/youtube", put(use_youtube_cover))
         .route("/api/sources/:id/accept-snapshot", post(accept_snapshot))
         .route("/api/sources/:id/accept-remote", post(accept_remote))
         .route("/api/sync", post(sync))

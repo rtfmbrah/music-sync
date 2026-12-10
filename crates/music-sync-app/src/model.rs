@@ -44,6 +44,10 @@ pub struct State {
     /// content written, so that only changed files are written again.
     #[serde(default)]
     pub playlist_files: BTreeMap<String, String>,
+    /// The cover written beside each playlist file for Navidrome, by playlist file name, with
+    /// the key of the cover written ([`Source::cover_key`]).
+    #[serde(default)]
+    pub playlist_covers: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -105,6 +109,10 @@ pub struct Source {
     /// Counts cover changes, so the Web UI asks for the new image.
     #[serde(default)]
     pub cover_version: u64,
+    /// The owner chose the playlist's cover from YouTube. Without a choice a playlist shows a
+    /// collage of its first tracks, since YouTube's own cover is mostly a video still.
+    #[serde(default)]
+    pub youtube_cover: bool,
     pub upstream: Vec<Entry>,
     pub effective: Vec<Entry>,
     pub overlay: Overlay,
@@ -135,7 +143,12 @@ pub struct EditEntry {
 impl Source {
     /// Whether the playlist has a cover to show: the owner's or the one from YouTube.
     pub fn has_cover(&self) -> bool {
-        self.own_cover || self.cover_ready
+        self.own_cover || self.shows_youtube_cover()
+    }
+
+    /// The playlist shows the cover cached from YouTube.
+    pub fn shows_youtube_cover(&self) -> bool {
+        !self.own_cover && self.youtube_cover && self.cover_ready
     }
 
     /// Names the cover in use, so a sync can tell whether Navidrome already shows it.
@@ -143,7 +156,9 @@ impl Source {
         if self.own_cover {
             Some(format!("own:{}", self.cover_version))
         } else {
-            self.cover_origin.clone().filter(|_| self.cover_ready)
+            self.cover_origin
+                .clone()
+                .filter(|_| self.shows_youtube_cover())
         }
     }
 

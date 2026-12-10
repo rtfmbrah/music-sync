@@ -260,6 +260,7 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
         ("PUT", "/api/sources/999/cover", "not an image", "400"),
         ("PUT", "/api/sources/999/cover", webp, "404"),
         ("DELETE", "/api/sources/999/cover", "", "404"),
+        ("PUT", "/api/sources/999/cover/youtube", "", "404"),
         (
             "PUT",
             "/api/library/aaaaaaaaaaa/cover",

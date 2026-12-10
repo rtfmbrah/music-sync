@@ -37,7 +37,7 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
   }]
   let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, next_run_at: null as string | null }
   const baseline = options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
-  let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount, collage: options.collage }
+  let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount, collage: options.collage, youtube_cover: false }
   if (options.collage) sources[0].collage = options.collage
   const assets: Asset[] = [{ id: "AAAAAAA0001", title: "Morning Cut", artist: options.artist ?? "Example Artist", album: "Example release", path: "Artists/Example Artist/Example release/Morning Cut.opus", cover_url: coverUrl }]
   let lyrics = options.lyrics ?? null
@@ -146,15 +146,20 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     if (path === "/api/sources/1/cover") {
       if (method === "PUT") {
         writes.push({ sourceCover: request.headers()["content-type"] })
-        Object.assign(playlist, { cover_url: "/api/sources/1/cover?v=2", own_cover: true, collage: [] })
+        Object.assign(playlist, { cover_url: "/api/sources/1/cover?v=2", own_cover: true, youtube_cover: false, collage: [] })
         return noContent()
       }
       if (method === "DELETE") {
         writes.push("reset-cover")
-        Object.assign(playlist, { cover_url: null, own_cover: false, collage: options.collage })
+        Object.assign(playlist, { cover_url: null, own_cover: false, youtube_cover: false, collage: options.collage })
         return noContent()
       }
       return route.fulfill({ contentType: "image/png", body: coverImage })
+    }
+    if (path === "/api/sources/1/cover/youtube" && method === "PUT") {
+      writes.push("youtube-cover")
+      Object.assign(playlist, { cover_url: "/api/sources/1/cover?v=3", own_cover: false, youtube_cover: true, collage: [] })
+      return noContent()
     }
     if (path === "/api/status")
       return route.fulfill({ json: { tracks: assets.length, albums: 1, assets, settings: {
@@ -366,7 +371,7 @@ test("shows track and album covers, with a glyph where a track has none", async 
   await expect(page.getByTestId("effective-tracks").locator(".track-row").first().locator(".cover-art img")).toHaveAttribute("src", coverUrl)
 })
 
-test("shows four track covers for a playlist without one and lets the owner choose a cover", async ({ page }) => {
+test("shows four track covers until the owner chooses an image or the YouTube cover", async ({ page }) => {
   const collage = [1, 2, 3, 4].map(version => `/api/library/AAAAAAA0001/cover?v=${version}`)
   const writes = await mockApi(page, { collage })
   await page.goto("/#/sources")
@@ -375,8 +380,11 @@ test("shows four track covers for a playlist without one and lets the owner choo
   await page.goto("/#/sources/1")
   const cover = page.getByRole("button", { name: "Change cover" })
   await expect(cover.locator(".cover-art[data-collage] img")).toHaveCount(4)
-  const chooser = page.waitForEvent("filechooser")
+  const menu = page.getByRole("menu")
   await cover.click()
+  await expect(menu.getByRole("menuitem")).toHaveText(["Choose image", "Use the YouTube cover"])
+  const chooser = page.waitForEvent("filechooser")
+  await menu.getByRole("menuitem", { name: "Choose image" }).click()
   await (await chooser).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("text") })
   await expect(page.getByText("Choose a JPEG, PNG or WebP image")).toBeVisible()
   await page.locator('.playlist-identity input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverImage })
@@ -384,10 +392,21 @@ test("shows four track covers for a playlist without one and lets the owner choo
   await expect(cover.locator(".cover-art img")).toHaveAttribute("src", "/api/sources/1/cover?v=2")
   expect(writes).toContainEqual({ sourceCover: "image/png" })
 
-  await page.getByRole("button", { name: "Use original cover" }).click()
-  await expect(page.getByText("Original cover restored")).toBeVisible()
+  await cover.click()
+  await menu.getByRole("menuitem", { name: "Use the YouTube cover" }).click()
+  await expect(page.getByText("Showing the YouTube cover")).toBeVisible()
+  await expect(cover.locator(".cover-art img")).toHaveAttribute("src", "/api/sources/1/cover?v=3")
+  // The menu works from the keyboard too.
+  await expect(menu).toBeHidden()
+  await cover.focus()
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("menuitem")).toHaveText(["Choose image", "Show the first four tracks"])
+  await expect(menu.getByRole("menuitem", { name: "Choose image" })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Showing the first four tracks")).toBeVisible()
   await expect(cover.locator(".cover-art[data-collage] img")).toHaveCount(4)
-  await expect(page.getByRole("button", { name: "Use original cover" })).toHaveCount(0)
+  expect(writes).toEqual(expect.arrayContaining(["youtube-cover", "reset-cover"]))
 
   await page.goto("/#/library")
   await page.getByRole("button", { name: "Edit metadata for Morning Cut" }).click()

@@ -17,7 +17,13 @@ use super::media::track_cover_url;
 use super::{Web, done, work};
 
 fn source_view(source: &Source) -> Value {
-    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":cover_url(source), "own_cover":source.own_cover})
+    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":cover_url(source), "own_cover":source.own_cover, "youtube_cover":youtube_cover(source)})
+}
+
+/// Which cover a playlist offers from YouTube: `null` when YouTube has none, else whether it
+/// is the one shown.
+fn youtube_cover(source: &Source) -> Option<bool> {
+    (source.kind != Kind::Track && source.cover_ready).then(|| source.shows_youtube_cover())
 }
 
 /// The playlist's cover, versioned so the browser fetches a changed one.
@@ -136,7 +142,7 @@ pub(super) async fn playlist(State(web): State<Web>, Path(id): Path<u64>) -> Res
             let title = asset.and_then(|asset| asset.edits.as_ref().and_then(|edit| edit.title.as_ref()).or(Some(&asset.metadata.title))).or_else(|| source.listed_titles.get(&entry.track_id));
             json!({"id":entry.id,"track_id":entry.track_id,"title":title,"cover_url":asset.and_then(track_cover_url)})
         }).collect::<Vec<_>>();
-        Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":cover_url(source),"own_cover":source.own_cover,"collage":collage(&state, source),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
+        Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":cover_url(source),"own_cover":source.own_cover,"youtube_cover":youtube_cover(source),"collage":collage(&state, source),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
     }).await
 }
 

@@ -478,7 +478,6 @@ a.record-title:hover { text-decoration: underline; }
   .cover-edit-mark { inset: auto -.25rem -.25rem auto; width: 1.75rem; height: 1.75rem; border: 2px solid var(--background); border-radius: 999px; background: var(--foreground); color: var(--background); opacity: 1; }
   .cover-edit-mark svg { width: .875rem; height: .875rem; }
 }
-.cover-reset { height: auto; margin-top: .125rem; padding: 0; }
 .cover-field { display: flex; align-items: center; gap: .875rem; }
 
 /* Library rows: the cover doubles as the play button. */

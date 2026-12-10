@@ -244,6 +244,16 @@ pub trait LibraryFiles: Send + Sync {
     fn remove_playlist(&self, _file: &str) -> Result<()> {
         Ok(())
     }
+    /// Writes `image` beside the playlist file `file`, under the same name, as the cover
+    /// Navidrome shows for that playlist.
+    fn write_playlist_cover(&self, _file: &str, _image: &[u8]) -> Result<()> {
+        Ok(())
+    }
+    /// Removes the cover beside the playlist file `file`, so Navidrome tiles the covers of its
+    /// tracks again.
+    fn remove_playlist_cover(&self, _file: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 pub trait PlaylistTarget: Send + Sync {

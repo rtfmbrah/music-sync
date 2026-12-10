@@ -186,6 +186,11 @@ pub(super) async fn reset_cover(State(web): State<Web>, Path(id): Path<u64>) -> 
     done(move || web.app.reset_source_cover(id)).await
 }
 
+/// Shows the playlist's cover from YouTube.
+pub(super) async fn use_youtube_cover(State(web): State<Web>, Path(id): Path<u64>) -> Response {
+    done(move || web.app.use_youtube_cover(id)).await
+}
+
 /// Embeds the uploaded image as the cover of a library track.
 pub(super) async fn set_track_cover(
     State(web): State<Web>,

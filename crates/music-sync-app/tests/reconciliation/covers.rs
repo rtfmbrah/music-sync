@@ -110,3 +110,49 @@ fn a_single_track_source_has_no_playlist_cover() {
         .id;
     assert_eq!(app.set_source_cover(id, b"cover"), Err(Error::NotFound));
 }
+
+#[test]
+fn a_playlist_shows_its_tracks_until_the_owner_picks_the_cover_from_youtube() {
+    let media = Arc::new(Library::default());
+    let target = Arc::new(FixtureTarget::default());
+    target.available.lock().unwrap().insert(A.to_owned());
+    *target.custom_cover.lock().unwrap() = Some(false);
+    let app = app(media.clone(), Some(target.clone()));
+    let id = subscribe(&app, "PLstill");
+    media.set_playlist("PLstill", &[A], true);
+    media.set_playlist_cover(
+        "PLstill",
+        "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg",
+    );
+    assert_eq!(app.sync(Some(id)).unwrap().status, "complete");
+    // YouTube's cover is cached but mostly a video still, so the collage stays in front.
+    let source = app.snapshot().unwrap().sources[&id].clone();
+    assert!(source.cover_ready && !source.has_cover());
+    assert_eq!(app.cover(id), Err(Error::NotFound));
+    assert!(target.covers.lock().unwrap().is_empty());
+
+    app.use_youtube_cover(id).unwrap();
+    let image = b"image from https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg".to_vec();
+    assert_eq!(app.cover(id).unwrap(), image);
+    app.sync(Some(id)).unwrap();
+    assert_eq!(*target.covers.lock().unwrap(), std::slice::from_ref(&image));
+
+    // A chosen image wins; going back to the collage forgets both choices.
+    app.set_source_cover(id, b"own").unwrap();
+    assert_eq!(app.cover(id).unwrap(), b"own");
+    app.reset_source_cover(id).unwrap();
+    assert_eq!(app.cover(id), Err(Error::NotFound));
+    app.use_youtube_cover(id).unwrap();
+    assert_eq!(app.cover(id).unwrap(), image);
+    assert!(media.own_covers.lock().unwrap().is_empty());
+}
+
+#[test]
+fn only_a_playlist_with_a_cover_on_youtube_can_show_it() {
+    let media = Arc::new(Library::default());
+    let app = app(media.clone(), None);
+    let id = subscribe(&app, "PLbare");
+    media.set_playlist("PLbare", &[A], true);
+    app.sync(Some(id)).unwrap();
+    assert_eq!(app.use_youtube_cover(id), Err(Error::NotFound));
+}
