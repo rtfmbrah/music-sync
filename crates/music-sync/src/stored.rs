@@ -22,7 +22,10 @@ pub struct Stored {
     pub navidrome_library_prefix: Option<String>,
     pub navidrome_user: Option<String>,
     pub navidrome_publish: Option<bool>,
-    pub youtube_music: Option<bool>,
+    /// The YouTube Music web API is always on now. A file from before still loads, and the
+    /// next save leaves the value out.
+    #[serde(rename = "youtube_music", skip_serializing)]
+    pub(crate) retired_youtube_music: Option<bool>,
     pub lyrics: Option<bool>,
     pub deezer: Option<bool>,
     pub playlist_files: Option<bool>,
@@ -159,6 +162,20 @@ mod tests {
         Secret::NavidromePassword.remove(state.path()).unwrap();
         Secret::NavidromePassword.remove(state.path()).unwrap();
         assert!(!Secret::NavidromePassword.stored(state.path()));
+
+        fs::write(
+            file(state.path()),
+            r#"{"youtube_music":false,"deezer":false}"#,
+        )
+        .unwrap();
+        let older = Stored::load(state.path()).unwrap();
+        assert_eq!(older.deezer, Some(false));
+        older.save(state.path()).unwrap();
+        assert!(
+            !fs::read_to_string(file(state.path()))
+                .unwrap()
+                .contains("youtube_music")
+        );
 
         fs::write(file(state.path()), r#"{"unknown":1}"#).unwrap();
         assert_eq!(Stored::load(state.path()), Err(Error::Invalid));

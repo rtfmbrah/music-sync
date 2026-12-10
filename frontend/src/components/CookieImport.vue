@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { Upload } from "@lucide/vue"
+import { Check, Upload } from "@lucide/vue"
 import { computed, ref, useTemplateRef } from "vue"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
@@ -24,7 +24,7 @@ const saving = ref(false)
 const state = computed(() => {
   if (!props.configured) return { text: m.noCookies }
   if (props.rejectedAt) return { text: m.cookiesRejected(formatDate(props.rejectedAt)), problem: true }
-  return { text: m.cookiesStored }
+  return { text: m.cookiesStored, ok: true }
 })
 
 function clean(text: string) {
@@ -75,7 +75,8 @@ async function upload(event: Event) {
   <form class="cookie-form" novalidate @submit.prevent="save">
     <div class="cookie-head">
       <label for="cookie-text" class="setting-label">{{ m.cookies }}</label>
-      <span class="cookie-state" :data-problem="state.problem || undefined">{{ state.text }}</span>
+      <span class="cookie-state" :data-problem="state.problem || undefined" :data-ok="state.ok || undefined">
+        <Check v-if="state.ok" :size="14" :stroke-width="2.25" aria-hidden="true" />{{ state.text }}</span>
     </div>
     <Textarea id="cookie-text" v-model="pasted" name="cookie-text" autocomplete="off" :spellcheck="false"
       placeholder="# Netscape HTTP Cookie File" :aria-invalid="!!error" :aria-describedby="error ? 'cookie-error' : undefined" />

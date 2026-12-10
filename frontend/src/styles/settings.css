@@ -1,6 +1,8 @@
 /* Settings and reports */
 /* Settings start at the same edge as every other page. */
 .settings-section, .settings-header { max-width: 46rem; }
+/* Forms, switches, the cookies and the pacing share one width. */
+.settings-section { --setting-measure: 40rem; }
 .settings-section + .settings-section { margin-top: 2.25rem; padding-top: 2.25rem; border-top: 1px solid var(--border); }
 .settings-list { margin-top: .5rem; }
 .settings-list div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; border-bottom: 1px solid var(--border); padding: .5rem 0; }
@@ -60,7 +62,6 @@
 button.connection-item { transition: background-color var(--duration-fast) var(--ease-out); }
 button.connection-item:hover { background: var(--accent); }
 button.connection-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.connection-mark { color: var(--muted-foreground); }
 .connection-name { display: inline-flex; align-items: center; gap: .3125rem; font-weight: 600; }
 .connection-state-icon { flex: none; color: var(--destructive); }
 [data-ok] > .connection-name .connection-state-icon { color: var(--success); }
@@ -74,34 +75,61 @@ button.connection-item:focus-visible { outline: 2px solid var(--ring); outline-o
 .connection-section > * { max-width: 100%; }
 .connection-title { display: flex; align-items: center; gap: .5rem; }
 .connection-title:focus { outline: none; }
-.connection-title svg { color: var(--muted-foreground); }
-.connection-block { display: grid; gap: .25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-.connection-form { width: min(100%, 32rem); justify-items: stretch; margin-top: 0; }
+.connection-block { display: grid; gap: .25rem; width: min(100%, var(--setting-measure)); min-width: 0; margin: 0; padding: 0; border: 0; }
+.connection-form { width: min(100%, var(--setting-measure)); justify-items: stretch; margin-top: 0; }
+/* Each service keeps one colour from the accent swatches, in the overview and its section. */
+.platform-mark[data-platform="youtube"] { color: var(--swatch-coral); }
+.platform-mark[data-platform="navidrome"] { color: var(--swatch-sky); }
 .connection-sign-in { display: grid; justify-items: start; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .connection-sign-in > [data-slot="field"], .connection-sign-in > .form-inline { width: 100%; }
 .connection-sign-in .form-inline > [data-slot="field"] { flex: 1 1 12rem; }
 .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-/* A setting on one line: its name and note on the left, the switch on the right. */
-.setting-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; width: min(100%, 32rem); }
-.setting-row > .switch { margin-top: .125rem; }
+/* A setting on one line: its name and note on the left, the switch on the right, and a badge
+   right of the switch when the environment sets it. In a stack the switches share a column. */
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; width: min(100%, var(--setting-measure)); }
+.setting-row > .setting-text { grid-column: 1; grid-row: 1; }
+.setting-row > .switch { grid-column: 2; grid-row: 1; margin-top: .125rem; margin-inline-start: 1.5rem; }
+.setting-row > .env-badge { grid-column: 3; grid-row: 1; margin-inline-start: .75rem; }
 .setting-text { display: grid; gap: .125rem; min-width: 0; }
 .setting-label { padding: 0; font-weight: 500; }
 .setting-note { margin: 0; color: var(--muted-foreground); font-size: .85rem; }
 .setting-error { margin: 0; color: var(--destructive); font-size: .85rem; }
-.setting-stack { display: grid; gap: 1.25rem; margin-top: 1rem; }
-.number-settings { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: .75rem; }
-.number-setting { width: auto; }
-.number-field { display: flex; align-items: center; gap: .5rem; }
-.number-field [data-slot="input"] { width: 5.5rem; font-variant-numeric: tabular-nums; }
-.number-unit { color: var(--muted-foreground); font-size: .85rem; white-space: nowrap; }
+.setting-stack { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 1.25rem; width: min(100%, var(--setting-measure)); margin-top: 1rem; }
+.setting-stack > .setting-row { grid-column: 1 / -1; grid-template-columns: subgrid; width: auto; }
+
+/* What the environment sets, in a colour of its own so it never reads as a note. */
+.env-badge { display: inline-flex; flex: none; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .5rem; border-radius: calc(var(--radius) - 2px);
+  background: color-mix(in oklab, var(--swatch-violet) 14%, transparent); color: var(--swatch-violet); font-size: .75rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+.field-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; }
+legend.field-head { width: 100%; }
+
+/* Numbers as counters in one strip, like the interval timer: the figure lights up while it is
+   edited. Each cell is one setting. */
+.number-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .75rem; overflow: hidden; border: 1px solid var(--input); border-radius: calc(var(--radius) + 4px); background: var(--card); }
+.number-setting { display: grid; align-content: start; gap: .25rem; min-width: 0; padding: .75rem 1rem .875rem; cursor: text; transition: background-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+.number-setting + .number-setting { border-inline-start: 1px solid var(--border); }
+.number-setting:focus-within { background: color-mix(in oklab, var(--primary) 7%, var(--card)); box-shadow: inset 0 -2px 0 var(--ring); }
+.number-setting[data-invalid] { box-shadow: inset 0 -2px 0 var(--destructive); }
+.number-setting[data-env] { cursor: default; }
+.number-label { color: var(--muted-foreground); font-size: .85rem; cursor: inherit; }
+.number-value { display: flex; align-items: baseline; gap: .375rem; min-width: 0; }
+.number-input { width: calc(var(--digits, 3) * 1ch + .125rem); min-width: 0; max-width: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground);
+  font: inherit; font-size: 1.75rem; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; outline: none; appearance: textfield; transition: color var(--duration-fast) var(--ease-out); }
+.number-input::-webkit-inner-spin-button, .number-input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.number-setting:focus-within .number-input { color: var(--primary); }
+.number-setting[data-invalid] .number-input { color: var(--destructive); }
+.number-input:disabled { color: var(--muted-foreground); cursor: default; }
+.number-unit { color: var(--muted-foreground); font-size: .9rem; white-space: nowrap; }
+.number-setting > .env-badge { justify-self: start; max-width: 100%; height: auto; min-height: 1.375rem; margin-top: .25rem; padding-block: .1875rem; white-space: normal; }
 
 /* Cookies: paste them, or upload a file, which saves at once. The content is never shown back. */
-.cookie-form { display: grid; gap: .5rem; width: min(100%, 32rem); }
-.cookie-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-.cookie-state { color: var(--muted-foreground); font-size: .85rem; }
+.cookie-form { display: grid; gap: .5rem; width: 100%; }
+.cookie-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.cookie-state { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted-foreground); font-size: .85rem; }
+.cookie-state[data-ok] { color: var(--success); }
 .cookie-state[data-problem] { color: var(--destructive); }
-.cookie-form textarea { min-height: 7rem; font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace; font-size: .78rem; }
+.cookie-form textarea { min-height: 10rem; font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace; font-size: .78rem; }
 .cookie-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin-top: .25rem; }
 .file-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .file-choice span { color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -152,6 +180,13 @@ fieldset.appearance-row > legend { float: left; width: 9rem; margin-inline-end: 
 }
 
 @media (max-width: 560px) {
+  .setting-row > .env-badge { grid-column: 1; grid-row: 2; justify-self: start; margin: .375rem 0 0; }
+  .number-strip { grid-template-columns: minmax(0, 1fr); }
+  .number-setting { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem; }
+  .number-setting > :not(.number-label, .number-value) { grid-column: 1 / -1; }
+  .number-setting + .number-setting { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .number-value { justify-content: flex-end; }
+  .number-input { text-align: end; }
   .appearance-row { grid-template-columns: minmax(0, 1fr); }
   fieldset.appearance-row > legend { float: none; width: auto; margin-bottom: .5rem; padding-top: 0; }
   .appearance-row > .setting-label { padding-top: 0; }

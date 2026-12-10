@@ -77,7 +77,6 @@ fn view(config: &Config) -> Value {
         .or_else(|| config.stored.navidrome_library_prefix.clone());
     json!({
         "youtube": {
-            "youtube_music": setting(config.youtube_music, var::YOUTUBE_MUSIC),
             "pace_seconds": setting(config.pacing.minimum_interval.as_secs(), var::PACE_SECONDS),
             "hourly_budget": setting(config.pacing.hourly_requests, var::HOURLY_BUDGET),
             "cooldown_seconds": setting(config.pacing.cooldown.as_secs(), var::COOLDOWN_SECONDS),
@@ -119,7 +118,6 @@ pub(super) async fn options(State(web): State<Web>) -> Response {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(super) struct OptionsInput {
-    youtube_music: Option<bool>,
     lyrics: Option<bool>,
     deezer: Option<bool>,
     playlist_files: Option<bool>,
@@ -181,7 +179,6 @@ fn change(web: &Web, input: &OptionsInput) -> Result<(), Refusal> {
     let state = &config.state;
     let mut stored: Stored = config.stored.clone();
     navidrome(&mut stored, state, input)?;
-    stored.youtube_music = input.youtube_music.or(stored.youtube_music);
     stored.lyrics = input.lyrics.or(stored.lyrics);
     stored.deezer = input.deezer.or(stored.deezer);
     stored.playlist_files = input.playlist_files.or(stored.playlist_files);
@@ -210,7 +207,6 @@ fn refused(input: &OptionsInput) -> Result<(), Refusal> {
         || input.navidrome_password.is_some()
         || input.navidrome_api_key.is_some();
     let locked = [
-        (input.youtube_music.is_some(), var::YOUTUBE_MUSIC),
         (input.lyrics.is_some(), var::LYRICS),
         (input.deezer.is_some(), var::DEEZER),
         (input.playlist_files.is_some(), var::PLAYLIST_FILES),

@@ -27,7 +27,6 @@ pub mod var {
     pub const NAVIDROME_API_KEY_FILE: &str = "MUSIC_SYNC_NAVIDROME_API_KEY_FILE";
     pub const NAVIDROME_JELLYFIN_TOKEN_FILE: &str = "MUSIC_SYNC_NAVIDROME_JELLYFIN_TOKEN_FILE";
     pub const NAVIDROME_PUBLISH: &str = "MUSIC_SYNC_NAVIDROME_PUBLISH";
-    pub const YOUTUBE_MUSIC: &str = "MUSIC_SYNC_YTMUSIC_API";
     pub const LYRICS: &str = "MUSIC_SYNC_LRCLIB";
     pub const DEEZER: &str = "MUSIC_SYNC_DEEZER";
     pub const PLAYLIST_FILES: &str = "MUSIC_SYNC_PLAYLIST_FILES";
@@ -136,7 +135,7 @@ impl Config {
             navidrome,
             lyrics: switch(var::LYRICS, stored.lyrics),
             deezer: switch(var::DEEZER, stored.deezer),
-            youtube_music: switch(var::YOUTUBE_MUSIC, stored.youtube_music),
+            youtube_music: switch("MUSIC_SYNC_YTMUSIC_API", None),
             playlist_files: switch(var::PLAYLIST_FILES, stored.playlist_files),
             publish,
             pacing,

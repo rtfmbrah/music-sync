@@ -70,7 +70,6 @@ export interface Setting<T> {
 /** Settings → Connections and Library. Passwords and tokens are only ever reported as stored. */
 export interface Options {
   youtube: {
-    youtube_music: Setting<boolean>
     pace_seconds: Setting<number>
     hourly_budget: Setting<number>
     cooldown_seconds: Setting<number>
@@ -88,7 +87,6 @@ export interface Options {
 
 /** A change to the settings. An empty text removes what was stored. */
 export type OptionsChange = Partial<{
-  youtube_music: boolean
   lyrics: boolean
   deezer: boolean
   playlist_files: boolean

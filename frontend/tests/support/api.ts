@@ -100,7 +100,7 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
   const set = <T>(value: T, name: string) => ({ value, env: env.has(name as never) })
   // The service's settings. Secrets are only ever reported as stored.
   const settings = {
-    youtube_music: true, lyrics: true, deezer: true, playlist_files: true,
+    lyrics: true, deezer: true, playlist_files: true,
     pace_seconds: 8, hourly_budget: 250, cooldown_seconds: 1800,
     navidrome_url: options.navidrome ? "https://navidrome.example.test" : null as string | null,
     navidrome_library_prefix: options.navidrome ? "/music" : null as string | null,
@@ -112,7 +112,7 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
     && (secrets.has("navidrome_api_key") || (!!settings.navidrome_user && secrets.has("navidrome_password")))
   const optionsView = () => ({
     youtube: {
-      youtube_music: set(settings.youtube_music, "youtube_music"), pace_seconds: set(settings.pace_seconds, "pace_seconds"),
+      pace_seconds: set(settings.pace_seconds, "pace_seconds"),
       hourly_budget: set(settings.hourly_budget, "hourly_budget"), cooldown_seconds: set(settings.cooldown_seconds, "cooldown_seconds"),
     },
     navidrome: {

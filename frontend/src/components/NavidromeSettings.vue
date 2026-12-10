@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import PlatformMark from "@/components/PlatformMark.vue"
 import SwitchSetting from "@/components/SwitchSetting.vue"
+import EnvBadge from "@/components/EnvBadge.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -102,22 +103,26 @@ const secretPlaceholder = (isStored: boolean) => isStored ? m.secretStored : ""
     <h2 id="navidrome-title" class="section-title connection-title" tabindex="-1"><PlatformMark platform="navidrome" :size="20" /> Navidrome</h2>
     <form class="form-stack connection-form" novalidate @submit.prevent="submit">
       <Field>
-        <FieldLabel for="navidrome-url">{{ m.serverAddress }}</FieldLabel>
+        <div class="field-head">
+          <FieldLabel for="navidrome-url">{{ m.serverAddress }}</FieldLabel>
+          <EnvBadge v-if="navidrome.url.env" id="navidrome-url-env" />
+        </div>
         <Input id="navidrome-url" v-model="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" :disabled="navidrome.url.env"
-          placeholder="https://navidrome.example.com" :aria-describedby="navidrome.url.env || movesAway ? 'navidrome-url-note' : undefined" />
-        <FieldDescription v-if="navidrome.url.env" id="navidrome-url-note">{{ m.setByEnvironment }}</FieldDescription>
-        <FieldDescription v-else-if="movesAway" id="navidrome-url-note">{{ m.newAddressForgetsSignIn }}</FieldDescription>
+          placeholder="https://navidrome.example.com" :aria-describedby="navidrome.url.env ? 'navidrome-url-env' : movesAway ? 'navidrome-url-note' : undefined" />
+        <FieldDescription v-if="movesAway" id="navidrome-url-note">{{ m.newAddressForgetsSignIn }}</FieldDescription>
       </Field>
       <Field>
-        <FieldLabel for="navidrome-prefix">{{ m.navidromeLibraryPath }}</FieldLabel>
+        <div class="field-head">
+          <FieldLabel for="navidrome-prefix">{{ m.navidromeLibraryPath }}</FieldLabel>
+          <EnvBadge v-if="navidrome.library_prefix.env" id="navidrome-prefix-env" />
+        </div>
         <Input id="navidrome-prefix" v-model="prefix" autocomplete="off" spellcheck="false" :disabled="navidrome.library_prefix.env"
-          placeholder="/music" aria-describedby="navidrome-prefix-note" />
-        <FieldDescription id="navidrome-prefix-note">{{ navidrome.library_prefix.env ? m.setByEnvironment : m.navidromeLibraryPathNote }}</FieldDescription>
+          placeholder="/music" :aria-describedby="navidrome.library_prefix.env ? 'navidrome-prefix-note navidrome-prefix-env' : 'navidrome-prefix-note'" />
+        <FieldDescription id="navidrome-prefix-note">{{ m.navidromeLibraryPathNote }}</FieldDescription>
       </Field>
       <fieldset class="connection-sign-in">
-        <legend class="setting-label">{{ m.signIn }}</legend>
-        <p v-if="signIn.env" class="setting-note">{{ m.setByEnvironment }}</p>
-        <template v-else>
+        <legend class="setting-label field-head">{{ m.signIn }}<EnvBadge v-if="signIn.env" /></legend>
+        <template v-if="!signIn.env">
           <ToggleGroup :model-value="kind" type="single" variant="outline" size="sm" :aria-label="m.signInKind"
             @update:model-value="value => { if (value === 'password' || value === 'key') kind = value }">
             <ToggleGroupItem value="password">{{ m.password }}</ToggleGroupItem>
@@ -141,10 +146,12 @@ const secretPlaceholder = (isStored: boolean) => isStored ? m.secretStored : ""
         </template>
       </fieldset>
       <Field>
-        <FieldLabel for="navidrome-token">{{ m.coverToken }}</FieldLabel>
+        <div class="field-head">
+          <FieldLabel for="navidrome-token">{{ m.coverToken }}</FieldLabel>
+          <EnvBadge v-if="navidrome.jellyfin_token.env" id="navidrome-token-env" />
+        </div>
         <Input id="navidrome-token" v-model="token" type="password" autocomplete="off" :disabled="navidrome.jellyfin_token.env"
-          :placeholder="secretPlaceholder(navidrome.jellyfin_token.stored)" aria-describedby="navidrome-token-note" />
-        <FieldDescription id="navidrome-token-note">{{ navidrome.jellyfin_token.env ? m.setByEnvironment : m.coverTokenNote }}</FieldDescription>
+          :placeholder="secretPlaceholder(navidrome.jellyfin_token.stored)" :aria-describedby="navidrome.jellyfin_token.env ? 'navidrome-token-env' : undefined" />
       </Field>
       <FieldError v-if="error" role="alert">{{ error }}</FieldError>
       <div class="form-actions">
