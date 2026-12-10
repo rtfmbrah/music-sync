@@ -5,7 +5,7 @@ import AppearanceSettings from "@/components/AppearanceSettings.vue"
 import CookieImport from "@/components/CookieImport.vue"
 import FolderPicker from "@/components/FolderPicker.vue"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
-import { api, type Schedule } from "@/lib/api"
+import { api, ApiError, type Schedule } from "@/lib/api"
 import { formatDate, isActive } from "@/lib/format"
 import { messageOf } from "@/lib/workspace"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useWorkspace } from "@/lib/workspace"
 
 const { status, loading, jobs, activeJob, refresh, refreshJobs, report, fail } = useWorkspace()
@@ -60,6 +61,8 @@ const scheduleData = ref<Schedule>()
 const enabled = ref(false)
 const amount = ref<number | string>(1)
 const unit = ref(3600)
+const timing = ref<"interval" | "cron">("interval")
+const cron = ref("")
 const scheduleError = ref("")
 const scheduleLoadError = ref("")
 let scheduleRevision = 0
@@ -72,6 +75,8 @@ function applySchedule(value: Schedule) {
   intervalEdited.value = false
   scheduleEdited.value = false
   enabled.value = value.enabled
+  timing.value = value.cron ? "cron" : "interval"
+  cron.value = value.cron ?? ""
   unit.value = value.interval_seconds % 86400 === 0 ? 86400 : value.interval_seconds % 3600 === 0 ? 3600 : 60
   amount.value = value.interval_seconds / unit.value
 }
@@ -88,16 +93,21 @@ async function loadSchedule() {
   catch (error) { if (revision === scheduleRevision) scheduleLoadError.value = messageOf(error) }
 }
 async function saveSchedule() {
-  const seconds = intervalEdited.value ? Number(amount.value) * Number(unit.value) : scheduleData.value!.interval_seconds
-  if ((intervalEdited.value && !Number.isInteger(Number(amount.value))) || seconds < 60 || seconds > 30 * 86400) {
-    scheduleError.value = m.scheduleInvalid
+  const byCron = timing.value === "cron"
+  const seconds = intervalEdited.value && !byCron ? Number(amount.value) * Number(unit.value) : scheduleData.value!.interval_seconds
+  if (byCron ? !cron.value.trim() : (intervalEdited.value && !Number.isInteger(Number(amount.value))) || seconds < 60 || seconds > 30 * 86400) {
+    scheduleError.value = byCron ? m.cronInvalid : m.scheduleInvalid
     return
   }
   ++scheduleRevision
   scheduleSaving.value = true
   scheduleError.value = ""
-  try { applySchedule(await api.saveSchedule(enabled.value, seconds)); report(m.scheduleSaved) }
-  catch (error) { fail(error) }
+  try { applySchedule(await api.saveSchedule(enabled.value, seconds, byCron ? cron.value.trim() : null)); report(m.scheduleSaved) }
+  catch (error) {
+    // The server reads the expression; a refusal belongs next to the field.
+    if (byCron && error instanceof ApiError && error.status === 400) scheduleError.value = m.cronInvalid
+    else fail(error)
+  }
   finally { scheduleSaving.value = false }
 }
 onMounted(() => { void loadSchedule(); void loadLibrary(); schedulePoll = setInterval(loadSchedule, 30_000) })
@@ -178,7 +188,19 @@ async function copy(value: string, success: string, unavailable: string) {
     <h2 id="schedule-title" class="section-title">{{ m.automaticSync }}</h2>
     <form v-if="scheduleData" class="form-stack" @submit.prevent="saveSchedule">
       <label class="checkbox-label"><input v-model="enabled" type="checkbox" name="schedule-enabled" @change="scheduleEdited = true" /> {{ m.enableAutomaticSync }}</label>
-      <div class="form-inline">
+      <ToggleGroup v-model="timing" variant="outline" type="single" :aria-label="m.scheduleTiming" class="w-fit"
+        @update:model-value="value => { if (!value) timing = 'interval'; scheduleError = ''; scheduleEdited = true }">
+        <ToggleGroupItem value="interval">{{ m.scheduleInterval }}</ToggleGroupItem>
+        <ToggleGroupItem value="cron">{{ m.scheduleCron }}</ToggleGroupItem>
+      </ToggleGroup>
+      <Field v-if="timing === 'cron'" :data-invalid="scheduleError ? true : undefined">
+        <FieldLabel for="schedule-cron">{{ m.cronExpression }}</FieldLabel>
+        <Input id="schedule-cron" v-model="cron" class="cron-input" name="schedule-cron" autocomplete="off" spellcheck="false"
+          placeholder="0 3 * * *" :aria-invalid="!!scheduleError" :aria-describedby="scheduleError ? 'schedule-error cron-help' : 'cron-help'"
+          @input="scheduleEdited = true" />
+        <FieldDescription id="cron-help">{{ m.cronHelp }}</FieldDescription>
+      </Field>
+      <div v-else class="form-inline">
         <Field :data-invalid="scheduleError ? true : undefined">
           <FieldLabel for="schedule-amount">{{ m.syncEvery }}</FieldLabel>
           <Input id="schedule-amount" v-model="amount" class="number-input" type="number" min="1" step="any" name="schedule-amount"

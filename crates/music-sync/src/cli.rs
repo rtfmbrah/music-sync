@@ -200,9 +200,12 @@ pub struct ScheduleArgs {
     /// Turn the web service's schedule off
     #[arg(long)]
     pub off: bool,
-    /// Sync interval of the web service, such as 600, 10m, 6h or 1d
-    #[arg(long, value_parser = interval)]
+    /// Sync interval of the web service, such as 600, 10m, 6h or 1d; replaces a cron expression
+    #[arg(long, value_parser = interval, conflicts_with = "cron")]
     pub every: Option<u64>,
+    /// Sync times of the web service as a cron expression in local time, such as "0 3 * * *"
+    #[arg(long)]
+    pub cron: Option<String>,
 }
 
 /// Options of `tags`.

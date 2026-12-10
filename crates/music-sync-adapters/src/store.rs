@@ -144,6 +144,7 @@ mod tests {
         state.schedule = Some(music_sync_app::model::Schedule {
             enabled: true,
             interval_seconds: 60,
+            cron: None,
             next_run_at: Some("2000-01-01T00:00:00+00:00".into()),
         });
         store.save(&state).unwrap();

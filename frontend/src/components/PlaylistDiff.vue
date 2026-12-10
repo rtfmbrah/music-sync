@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends PlaylistEntry">
-import { computed, ref, useTemplateRef, watch } from "vue"
+import { computed, ref, useId, useTemplateRef, watch } from "vue"
 import OriginalTrackRow from "@/components/OriginalTrackRow.vue"
 import SharedTrackRow from "@/components/SharedTrackRow.vue"
 import type { PlaylistEntry } from "@/lib/api"
@@ -31,14 +31,15 @@ const shared = useTemplateRef<HTMLElement>("shared")
 const dropLine = useTemplateRef<HTMLElement>("dropLine")
 const { begin, dragging } = useRowDrag(shared, dropLine, (from, to) => emit("move", from, to))
 const active = ref<string>()
+const gradient = useId()
 
 // Stable handlers keep unchanged rows from rendering again.
 const move = (from: number, to: number) => emit("move", from, to)
 const remove = (index: number) => emit("remove", index)
 const restore = (entry: PlaylistEntry, to: number) => emit("restore", entry, to)
 
-function open(key: string) {
-  opened.value = new Set([...opened.value, key])
+function open(keys: string[]) {
+  opened.value = new Set([...opened.value, ...keys])
 }
 
 function after(index: number) {
@@ -46,11 +47,22 @@ function after(index: number) {
 }
 
 // A moved track's line runs from the middle of its old row to the middle of its new one, in
-// row units; the drawing stretches to the rows' height.
+// row units; the drawing stretches to the rows' height. Each end widens into the row it
+// touches, so the line seems to grow out of the track.
+const FLARE = 14
 function curve(link: Link) {
   const from = link.from + .5
   const to = link.to + .5
-  return `M0 ${from} C24 ${from} 24 ${to} 48 ${to}`
+  return `M${FLARE} ${from} C24 ${from} 24 ${to} ${48 - FLARE} ${to}`
+}
+
+// The widening end at the left edge; the right one is its mirror image, gradient included. Its
+// tip is about as thick as the line (a row is some 41 pixels), so the two meet without a seam.
+const TIP = .02
+function flare(row: number) {
+  const [top, bottom] = [row + .5 - TIP, row + .5 + TIP]
+  return `M0 ${row} C${FLARE * .45} ${row} ${FLARE * .6} ${top} ${FLARE} ${top}`
+    + `L${FLARE} ${bottom} C${FLARE * .6} ${bottom} ${FLARE * .45} ${row + 1} 0 ${row + 1}Z`
 }
 
 function linkOf(cell: Cell<PlaylistEntry>) {
@@ -79,8 +91,18 @@ function hover(event: PointerEvent) {
       <p v-else class="muted-state">{{ m.emptyUpstream }}</p>
     </section>
 
-    <svg v-if="!narrow" class="diff-links" :style="{ height: `calc(var(--row-track) * ${rows.length})` }" :viewBox="`0 0 48 ${rows.length}`" preserveAspectRatio="none" aria-hidden="true">
-      <path v-for="link in comparison.links" :key="link.key" :d="curve(link)" :data-active="link.key === active || undefined" vector-effect="non-scaling-stroke" />
+    <!-- Rows are one row track tall plus the hairline between them. -->
+    <svg v-if="!narrow" class="diff-links" :style="{ height: `calc((var(--row-track) + 1px) * ${rows.length} - 1px)` }" :viewBox="`0 0 48 ${rows.length}`" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient v-for="state in ['idle', 'active']" :id="`${gradient}-${state}`" :key="state" class="diff-flare-fill" :data-active="state === 'active' || undefined">
+          <stop offset="0" class="diff-flare-row" /><stop offset="1" class="diff-flare-line" />
+        </linearGradient>
+      </defs>
+      <g v-for="link in comparison.links" :key="link.key" :data-active="link.key === active || undefined">
+        <path class="diff-flare" :d="flare(link.from)" :fill="`url(#${gradient}-${link.key === active ? 'active' : 'idle'})`" />
+        <path class="diff-flare" :d="flare(link.to)" :fill="`url(#${gradient}-${link.key === active ? 'active' : 'idle'})`" transform="translate(48 0) scale(-1 1)" />
+        <path class="diff-line" :d="curve(link)" vector-effect="non-scaling-stroke" />
+      </g>
     </svg>
 
     <section class="playlist-panel" aria-labelledby="effective-title">
@@ -89,7 +111,7 @@ function hover(event: PointerEvent) {
         :data-dragging="dragging !== null || undefined" @pointerover="hover" @pointerleave="active = undefined">
         <template v-for="(row, index) in rows" :key="row.key">
           <li v-if="row.fold" class="track-fold" :data-before="row.before" :data-after="after(index)">
-            <button type="button" class="track-fold-button" @click="open(row.fold.key)">{{ m.showUnchanged(row.fold.count) }}</button>
+            <button type="button" class="track-fold-button" @click="open(row.fold.keys)">{{ m.showUnchanged(row.fold.count) }}</button>
           </li>
           <SharedTrackRow v-else-if="row.right" :entry="row.right.entry" :index="row.right.index" :change="row.right.change"
             :partner="row.right.change === 'moved' ? row.right.partner : undefined" :before="row.before" :last="row.right.index === edited.length - 1"

@@ -90,6 +90,22 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
     );
     assert!(enabled.starts_with("HTTP/1.1 200"));
     assert!(enabled.contains("\"next_run_at\":\""));
+    let bad_cron = request(
+        address,
+        &schedule_request(
+            "PUT",
+            r#"{"enabled":true,"interval_seconds":60,"cron":"61 * * * *"}"#,
+        ),
+    );
+    assert!(bad_cron.starts_with("HTTP/1.1 400"));
+    let cron = request(
+        address,
+        &schedule_request(
+            "PUT",
+            r#"{"enabled":true,"interval_seconds":60,"cron":"@daily"}"#,
+        ),
+    );
+    assert!(cron.starts_with("HTTP/1.1 200") && cron.contains("\"cron\":\"@daily\""));
     // While another process runs a job, edits go through and a second job is refused.
     let job = fs::OpenOptions::new()
         .read(true)

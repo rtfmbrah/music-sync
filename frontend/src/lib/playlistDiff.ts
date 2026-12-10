@@ -12,13 +12,13 @@ export interface Cell<T extends PlaylistEntry> {
 }
 
 /** A row of the comparison. Both sides share it so that they line up; a side may be empty.
- * A folded row stands for `count` unchanged rows. `before` is the number of shared entries
- * above the row, which is where a track dropped on its upper edge goes. */
+ * A folded row stands for the unchanged rows whose keys it lists. `before` is the number of
+ * shared entries above the row, which is where a track dropped on its upper edge goes. */
 export interface DiffRow<T extends PlaylistEntry> {
   key: string
   left?: Cell<PlaylistEntry>
   right?: Cell<T>
-  fold?: { key: string; count: number }
+  fold?: { keys: string[]; count: number }
   before: number
 }
 
@@ -71,8 +71,9 @@ function keptInOrder(toOriginal: number[]) {
   return kept
 }
 
-/** Lines up the original and the edited playlist. Unchanged runs fold to their edges once
- * anything changed, unless the owner opened them. */
+/** Lines up the original and the edited playlist. Unchanged runs fold to their edges; with no
+ * change at all the whole list folds to one row. Rows the owner opened stay open while the
+ * changes around them move. */
 export function compare<T extends PlaylistEntry>(original: PlaylistEntry[], edited: T[], opened: ReadonlySet<string>): Comparison<T> {
   const toOriginal = pair(original, edited)
   const kept = keptInOrder(toOriginal)
@@ -106,7 +107,7 @@ export function compare<T extends PlaylistEntry>(original: PlaylistEntry[], edit
   }
 
   const changed = rows.some(row => row.left?.change !== "same")
-  const folded = changed ? fold(rows, opened) : rows
+  const folded = fold(rows, opened)
   const leftRow = new Map<number, number>()
   const rightRow = new Map<number, number>()
   folded.forEach((row, index) => {
@@ -127,16 +128,27 @@ function fold<T extends PlaylistEntry>(rows: DiffRow<T>[], opened: ReadonlySet<s
     }
     let end = start
     while (end < rows.length && rows[end].left?.change === "same") end++
-    const head = start === 0 ? 0 : CONTEXT
-    const tail = end === rows.length ? 0 : CONTEXT
-    const hidden = end - start - head - tail
-    const key = rows[start + head]?.key ?? ""
-    if (hidden < FOLD_AT || opened.has(key)) output.push(...rows.slice(start, end))
-    else output.push(
-      ...rows.slice(start, start + head),
-      { key: `f:${key}`, fold: { key, count: hidden }, before: rows[start + head].before },
-      ...rows.slice(end - tail, end),
-    )
+    const from = start + (start === 0 ? 0 : CONTEXT)
+    const to = end - (end === rows.length ? 0 : CONTEXT)
+    if (to - from < FOLD_AT) {
+      output.push(...rows.slice(start, end))
+      start = end
+      continue
+    }
+    output.push(...rows.slice(start, from))
+    for (let index = from; index < to;) {
+      if (opened.has(rows[index].key)) {
+        output.push(rows[index++])
+        continue
+      }
+      let stop = index
+      while (stop < to && !opened.has(rows[stop].key)) stop++
+      const hidden = rows.slice(index, stop)
+      if (hidden.length < FOLD_AT) output.push(...hidden)
+      else output.push({ key: `f:${hidden[0].key}`, fold: { keys: hidden.map(row => row.key), count: hidden.length }, before: hidden[0].before })
+      index = stop
+    }
+    output.push(...rows.slice(to, end))
     start = end
   }
   return output

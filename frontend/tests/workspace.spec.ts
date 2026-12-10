@@ -41,7 +41,7 @@ async function mockApi(page: Page, options: { long?: boolean; noCookies?: boolea
       { kind: "lyrics", outcome: "waiting", summary: "Found for 46 of 100 track(s); LRCLIB asked to wait", started_at: "2026-12-09T15:22:41Z", finished_at: "2026-12-09T15:25:08Z" },
     ],
   }]
-  let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, next_run_at: null as string | null }
+  let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, cron: null as string | null, next_run_at: null as string | null }
   const baseline = options.long ? longList : options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
   let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount, collage: options.collage, youtube_cover: false }
   if (options.collage) sources[0].collage = options.collage
@@ -176,6 +176,9 @@ async function mockApi(page: Page, options: { long?: boolean; noCookies?: boolea
     if (path === "/api/settings/schedule") {
       if (method === "PUT") {
         writes.push(request.postDataJSON())
+        // The server reads cron expressions; five fields stand in for that here.
+        if (request.postDataJSON().cron && request.postDataJSON().cron.split(/\s+/).length !== 5)
+          return route.fulfill({ status: 400, json: { message: "Invalid input." } })
         schedule = { ...request.postDataJSON(), next_run_at: "2026-12-08T12:00:00Z" }
       }
       return route.fulfill({ json: schedule })
@@ -284,10 +287,14 @@ test("manages a source and displays real sync progress", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add source" }).click()
   await expect(page.getByText("Night Version", { exact: true })).toBeVisible()
 
-  await page.getByRole("button", { name: "More actions for Night Version" }).click()
-  await page.getByRole("menuitem", { name: "Edit" }).click()
-  await dialog.getByLabel("Name (optional)").fill("Night Mix")
-  await dialog.getByRole("button", { name: "Save changes" }).click()
+  // A source is edited on its own page.
+  await page.getByRole("link", { name: "Night Version", exact: true }).click()
+  await expect(page.getByRole("button", { name: /^Tracks/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Single track" })).toHaveAttribute("data-state", "on")
+  await page.getByLabel("Name (optional)").fill("Night Mix")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByRole("heading", { name: "Night Mix" })).toBeVisible()
+  await page.getByRole("link", { name: "Sources" }).first().click()
   await page.getByRole("button", { name: "Sync Night Mix" }).click()
   await page.getByRole("link", { name: "View activity" }).click()
   await expect(page.getByRole("progressbar", { name: "Progress" })).toBeVisible()
@@ -295,9 +302,11 @@ test("manages a source and displays real sync progress", async ({ page }) => {
   expect(writes).toContainEqual({ source_id: 2 })
 
   await page.getByRole("navigation").getByRole("link", { name: "Sources" }).click()
-  await page.getByRole("button", { name: "More actions for Night Mix" }).click()
-  await page.getByRole("menuitem", { name: "Remove" }).click()
+  await expect(page.getByRole("button", { name: /More actions/ })).toHaveCount(0)
+  await page.getByRole("link", { name: "Night Mix", exact: true }).click()
+  await page.getByRole("button", { name: "Remove source" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove source" }).click()
+  await expect(page).toHaveURL(/#\/sources$/)
   await expect(page.getByText("Night Mix", { exact: true })).toHaveCount(0)
 })
 
@@ -305,12 +314,15 @@ test("edits one effective playlist while preserving the original in the UI", asy
   const writes = await mockApi(page)
   await page.goto("/#/sources/1")
   await expect(page.getByRole("heading", { name: "Abendmix" })).toBeVisible()
+  // The lists stay folded until asked for.
+  await expect(page.getByTestId("effective-tracks")).toHaveCount(0)
+  await openTracks(page)
   const effective = page.getByTestId("effective-tracks")
   await effective.getByRole("button", { name: "Move Evening Edit up" }).click()
   await effective.getByRole("button", { name: "Remove Morning Cut" }).click()
   await page.getByLabel("YouTube track").fill("https://youtu.be/CCCCCCC0003")
   await page.locator("form").filter({ has: page.getByLabel("YouTube track") }).getByRole("button", { name: "Add" }).click()
-  await page.getByRole("button", { name: "Save changes" }).click()
+  await page.getByRole("button", { name: "Save playlist" }).click()
   await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
   expect(writes).toContainEqual({ revision: "before", entries: [{ id: "source-b", track_id: "BBBBBBB0002" }, { track_id: "CCCCCCC0003" }] })
   await expect(page.getByRole("region", { name: "YouTube original" }).getByText("Morning Cut")).toBeVisible()
@@ -324,7 +336,7 @@ test("edits one effective playlist while preserving the original in the UI", asy
 test("puts page actions in the thumb zone on a phone", async ({ page }) => {
   await mockApi(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const [path, action] of [["/#/sources", "Sync all"], ["/#/sources/1", "Save changes"]]) {
+  for (const [path, action] of [["/#/sources", "Sync all"]]) {
     await page.goto(path)
     const button = page.getByRole("button", { name: action })
     const box = (await button.boundingBox())!
@@ -344,6 +356,7 @@ test("puts page actions in the thumb zone on a phone", async ({ page }) => {
 test("aligns original and shared playlist rows at one height", async ({ page }) => {
   await mockApi(page, { long: true })
   await page.goto("/#/sources/1")
+  await openTracks(page)
   const original = page.getByRole("region", { name: "YouTube original" }).locator(".track-list > li")
   const effective = page.getByTestId("effective-tracks").locator(":scope > li:not(.drop-line)")
   await expect(original.first()).toBeVisible()
@@ -368,13 +381,16 @@ test("compares the playlists with lines for moved tracks and folds what did not 
   const writes = await mockApi(page, { long: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/#/sources/1")
+  await openTracks(page, false)
   const shared = page.getByTestId("effective-tracks")
   const row = (title: string) => shared.locator(".track-row").filter({ has: page.getByTitle(title, { exact: true }) })
+  // Nothing changed yet: the whole list folds to one row, and opening it shows every track.
+  await expect(shared.locator(".track-row")).toHaveCount(0)
+  await shared.getByRole("button", { name: "Show 12 unchanged tracks" }).click()
+  await expect(shared.locator(".track-row")).toHaveCount(12)
+  await expect(page.locator(".diff-line")).toHaveCount(0)
   await expect(row("Track 3").getByText("Unavailable")).toBeVisible()
   await expect(row("Track 4").getByText("Not downloaded")).toBeVisible()
-  // Nothing changed yet: every track shows and no line is drawn.
-  await expect(shared.locator(".track-row")).toHaveCount(12)
-  await expect(page.locator(".diff-links path")).toHaveCount(0)
 
   // Drag Track 10 by its number to the top.
   const grip = (await row("Track 10").locator(".track-grip").boundingBox())!
@@ -387,13 +403,12 @@ test("compares the playlists with lines for moved tracks and folds what did not 
   await expect(page.locator(".drop-line")).toHaveCount(0)
   await expect(shared.locator(".track-row").first()).toContainText("Track 10")
   await expect(row("Track 10").getByText("From 10")).toBeVisible()
-  await expect(page.locator(".diff-links path")).toHaveCount(1)
-  // Tracks 3 to 7 fold away between the edges of the change; opening shows them again.
-  const fold = shared.getByRole("button", { name: "Show 5 unchanged tracks" })
-  await expect(fold).toBeVisible()
-  await expect(row("Track 5")).toHaveCount(0)
-  await fold.click()
+  await expect(page.locator(".diff-line")).toHaveCount(1)
+  // Both ends of the line widen into the rows they join.
+  await expect(page.locator(".diff-flare")).toHaveCount(2)
+  // Rows the owner opened stay open while the changes around them move.
   await expect(row("Track 5")).toBeVisible()
+  await expect(shared.getByRole("button", { name: /^Show \d+ unchanged/ })).toHaveCount(0)
 
   // Escape puts a dragged row back.
   const second = (await row("Track 2").locator(".track-grip").boundingBox())!
@@ -412,9 +427,15 @@ test("compares the playlists with lines for moved tracks and folds what did not 
   await expect(original.locator('.track-row[data-change="removed"]')).toHaveCount(0)
 
   await shared.getByRole("button", { name: "Remove Track 12" }).click()
-  await page.getByRole("button", { name: "Save changes" }).click()
+  await page.getByRole("button", { name: "Save playlist" }).click()
   await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
   expect(writes.at(-1)).toEqual({ revision: "before", entries: [10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map(n => ({ id: `long-${n}`, track_id: longList[n - 1].track_id })) })
+  // The saved playlist folds Tracks 3 to 7 away between the edges of its changes.
+  const fold = shared.getByRole("button", { name: "Show 5 unchanged tracks" })
+  await expect(fold).toBeVisible()
+  await expect(row("Track 5")).toHaveCount(0)
+  await fold.click()
+  await expect(row("Track 5")).toBeVisible()
 
   // On a phone the removed track shows in place in the one list.
   await page.setViewportSize({ width: 390, height: 844 })
@@ -436,6 +457,7 @@ test("shows track and album covers, with a glyph where a track has none", async 
   expect(await row.locator(".cover-art img").evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
 
   await page.goto("/#/sources/1")
+  await openTracks(page)
   const original = page.getByRole("region", { name: "YouTube original" }).locator(".track-row")
   await expect(original.nth(0).locator(".cover-art img")).toHaveAttribute("src", coverUrl)
   await expect(original.nth(1).locator(".cover-art img")).toHaveCount(0)
@@ -459,7 +481,7 @@ test("shows four track covers until the owner chooses an image or the YouTube co
   await menu.getByRole("menuitem", { name: "Choose image" }).click()
   await (await chooser).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("text") })
   await expect(page.getByText("Choose a JPEG, PNG or WebP image")).toBeVisible()
-  await page.locator('.playlist-identity input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverImage })
+  await page.locator('.source-cover input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverImage })
   await expect(page.getByText("Cover saved")).toBeVisible()
   await expect(cover.locator(".cover-art img")).toHaveAttribute("src", "/api/sources/1/cover?v=2")
   expect(writes).toContainEqual({ sourceCover: "image/png" })
@@ -613,9 +635,10 @@ test("opens a lyrics file from the computer and rejects one that is not text", a
 test("keeps exact duplicate occurrences and preserves a draft on revision conflict", async ({ page }) => {
   const writes = await mockApi(page, { stale: true, duplicates: true })
   await page.goto("/#/sources/1")
+  await openTracks(page)
   const effective = page.getByTestId("effective-tracks")
   await effective.getByRole("button", { name: "Remove Morning Cut" }).first().click()
-  const save = page.getByRole("button", { name: "Save changes" })
+  const save = page.getByRole("button", { name: "Save playlist" })
   await save.click()
   await expect(page.getByText(/Your draft stays/)).toBeVisible()
   await expect(effective.getByText("Morning Cut", { exact: true })).toHaveCount(1)
@@ -735,7 +758,23 @@ test("saves and validates automatic sync settings", async ({ page }) => {
   await page.getByLabel("Sync every").fill("2")
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText(/Next run:/)).toBeVisible()
-  expect(writes).toContainEqual({ enabled: true, interval_seconds: 172800 })
+  expect(writes).toContainEqual({ enabled: true, interval_seconds: 172800, cron: null })
+
+  // A cron expression replaces the interval; one the server cannot read is marked at the field.
+  await page.getByRole("button", { name: "Cron", exact: true }).click()
+  const cron = page.getByLabel("Cron expression")
+  await cron.fill("0 3 * *")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(cron).toHaveAccessibleDescription(/Enter five cron fields/)
+  await cron.fill("0 3 * * 1-5")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 172800, cron: "0 3 * * 1-5" })
+  await expect(cron).not.toHaveAttribute("aria-invalid", "true")
+  await page.reload()
+  await expect(page.getByLabel("Cron expression")).toHaveValue("0 3 * * 1-5")
+  await page.getByRole("button", { name: "Interval", exact: true }).click()
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ enabled: true, interval_seconds: 172800, cron: null })
 })
 
 test("opens a finished job into its steps from start to end", async ({ page }) => {
@@ -850,7 +889,7 @@ test("preserves a legacy second interval when only toggling the schedule", async
   await page.getByLabel("Enable automatic sync").check()
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText("Automatic sync saved")).toBeVisible()
-  expect(writes).toContainEqual({ enabled: true, interval_seconds: 61 })
+  expect(writes).toContainEqual({ enabled: true, interval_seconds: 61, cron: null })
 })
 
 test("refreshes next run without replacing an edited schedule", async ({ page }) => {
@@ -1063,6 +1102,14 @@ test("moves the library folder only after validation and confirmation", async ({
   await expect(move).toBeDisabled()
 })
 
+/** Opens the folded track lists of a source, and the list itself when nothing changed. */
+async function openTracks(page: Page, unfold = true) {
+  await page.getByRole("button", { name: /^Tracks/ }).click()
+  await page.getByTestId("effective-tracks").waitFor()
+  const fold = page.getByTestId("effective-tracks").getByRole("button", { name: /^Show \d+ unchanged/ })
+  if (unfold && await fold.count()) await fold.click()
+}
+
 async function chooseUnit(page: Page, unit: string) {
   await page.getByRole("combobox", { name: "Interval unit" }).click()
   await page.getByRole("option", { name: unit }).click()
@@ -1184,14 +1231,10 @@ test("opens imported playlists without offering a YouTube URL edit", async ({ pa
   await mockApi(page, { local: true })
   await page.goto("/#/sources")
   await expect(page.getByText(/Imported.playlist, 2.tracks/)).toBeVisible()
-  await page.getByRole("button", { name: "More actions for Road Trip" }).click()
-  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0)
-  await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "More actions for Abendmix" }).click()
-  await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible()
-  await page.keyboard.press("Escape")
   await page.getByRole("link", { name: "Road Trip", exact: true }).click()
+  await expect(page.getByLabel("YouTube URL")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Remove source" })).toBeVisible()
+  await openTracks(page)
   await expect(page.getByRole("heading", { name: "Imported playlist" })).toBeVisible()
   await expect(page.getByText("Matches the imported playlist")).toBeVisible()
 })

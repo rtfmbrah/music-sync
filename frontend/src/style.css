@@ -192,6 +192,7 @@ a.record-title:hover { text-decoration: underline; }
 .cover-art { display: grid; place-items: center; flex: none; overflow: hidden; width: 2.5rem; height: 2.5rem; border-radius: calc(var(--radius) - 2px); background: var(--muted); color: var(--muted-foreground); }
 .cover-art[data-size="track"] { width: 1.75rem; height: 1.75rem; border-radius: calc(var(--radius) - 3px); }
 .cover-art[data-size="header"] { width: 4.5rem; height: 4.5rem; border-radius: var(--radius); }
+.cover-art[data-size="large"] { width: 13rem; height: 13rem; border-radius: var(--radius); }
 .cover-art img { width: 100%; height: 100%; object-fit: cover; }
 /* A playlist without a cover of its own shows four of its tracks. */
 .cover-art[data-collage] { grid-template: 1fr 1fr / 1fr 1fr; place-items: stretch; }
@@ -284,8 +285,14 @@ a.record-title:hover { text-decoration: underline; }
 .playlist-diff { display: grid; grid-template-columns: minmax(0, 1fr) 3rem minmax(0, 1fr); align-items: start; }
 .playlist-diff > .playlist-panel > header { height: 3rem; align-items: center; }
 .diff-links { width: 100%; margin-top: calc(3rem + 1px); overflow: visible; }
-.diff-links path { fill: none; stroke: var(--muted-foreground); stroke-opacity: .75; stroke-width: 1.5; }
-.diff-links path[data-active] { stroke: var(--primary); stroke-opacity: 1; stroke-width: 2; }
+.diff-line { fill: none; stroke: var(--diff-line); stroke-width: 1.5; }
+.diff-links g[data-active] .diff-line { stroke: var(--primary); stroke-width: 2; }
+/* The ends of a line widen into the row they touch and take on its colour. */
+.diff-flare-row { stop-color: var(--diff-moved-row); }
+.diff-flare-line { stop-color: var(--diff-line); }
+.diff-flare-fill[data-active] .diff-flare-row { stop-color: var(--accent); }
+.diff-flare-fill[data-active] .diff-flare-line { stop-color: var(--primary); }
+.playlist-diff { --diff-line: color-mix(in oklab, var(--muted-foreground) 75%, var(--card)); --diff-moved-row: color-mix(in oklab, var(--muted-foreground) 9%, var(--card)); }
 .playlist-panel { min-width: 0; align-self: start; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
 .playlist-panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .75rem .875rem; border-bottom: 1px solid var(--border); }
 .playlist-panel > header p { color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
@@ -297,7 +304,7 @@ a.record-title:hover { text-decoration: underline; }
 .track-row[data-change="added"] { box-shadow: inset 2px 0 var(--success); }
 .track-row[data-change="removed"] { box-shadow: inset 2px 0 var(--destructive); }
 .track-row[data-change="removed"] .track-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
-.track-row[data-change="moved"] { box-shadow: inset 2px 0 color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.track-row[data-change="moved"] { box-shadow: inset 2px 0 color-mix(in oklab, var(--muted-foreground) 55%, transparent); background: var(--diff-moved-row); }
 .track-row[data-active] { background: var(--accent); }
 .track-mark { flex: none; font-size: var(--text-meta); color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .track-mark[data-missing="unavailable"] { color: var(--destructive); }
@@ -331,6 +338,7 @@ a.record-title:hover { text-decoration: underline; }
 .form-inline { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .form-inline > [data-slot="field"] { width: auto; }
 .form-inline [data-slot="input"].number-input { width: 6rem; }
+.cron-input { max-width: 16rem; font-family: var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
 .form-inline .select { width: 9rem; }
 .form-inline [data-slot="select-trigger"] { width: 9rem; height: 2.25rem; }
 .busy-hint { margin: .5rem 0 0; color: var(--muted-foreground); font-size: .85rem; }
@@ -494,6 +502,23 @@ a.record-title:hover { text-decoration: underline; }
   .page-header > .page-actions > .narrow-icon[data-slot="button"] { flex: none; width: 2.75rem; padding: 0; }
   .narrow-icon .narrow-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .settings-list div { align-items: flex-start; flex-direction: column; justify-content: center; gap: .125rem; }
+}
+
+/* A source's page opens with its cover beside what it is: type, link and name. */
+.source-overview { display: grid; grid-template-columns: 13rem minmax(0, 34rem); gap: 1.25rem 2.5rem; align-items: start; margin-bottom: 2.5rem; }
+.source-cover { display: grid; justify-items: start; gap: .625rem; margin: 0; }
+.source-cover-note { color: var(--muted-foreground); font-size: var(--text-meta); }
+.source-form { display: flex; flex-direction: column; gap: 1.25rem; }
+.source-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.source-form-actions > .source-remove { margin-inline-end: auto; color: var(--destructive); }
+.source-form-actions > .source-remove:hover { background: color-mix(in oklab, var(--destructive) 12%, transparent); color: var(--destructive); }
+.section-state { margin-inline-end: .25rem; color: var(--muted-foreground); font-size: var(--text-meta); }
+@media (max-width: 680px) {
+  .source-overview { grid-template-columns: minmax(0, 1fr); margin-bottom: 2rem; }
+  .source-overview .cover-art[data-size="large"] { width: 10rem; height: 10rem; }
+  .section-actions .narrow-icon[data-slot="button"] { width: 2.25rem; padding: 0; }
+  .section-actions .narrow-icon .narrow-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .section-state { flex-basis: 100%; order: -1; }
 }
 
 /* The playlist cover is also the button that changes it; on touch screens its mark stays. */
@@ -678,4 +703,9 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
 .collapsible-section[data-open] > .section-body { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
 /* The padding keeps focus rings of the rows inside the clip. */
 .section-body-inner { min-height: 0; overflow: hidden; padding: 3px; margin: -3px; }
-.collapsible-section > .section-title { margin-bottom: .5rem; }
+.collapsible-section > .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; margin-bottom: .5rem; }
+.section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+/* Segmented choices: the chosen segment reads at a glance, the others recede. */
+[data-slot="toggle-group-item"][data-state="off"] { color: var(--muted-foreground); }
+[data-slot="toggle-group-item"][data-state="on"] { background: color-mix(in oklab, var(--foreground) 12%, transparent); color: var(--foreground); }

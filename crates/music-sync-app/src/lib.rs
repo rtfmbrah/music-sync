@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 mod added_files;
 mod covers;
+pub mod cron;
 mod jobs;
 mod library;
 mod locks;

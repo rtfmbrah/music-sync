@@ -39,7 +39,8 @@ The Review page can also replace a missing track with a library track or an uplo
 - `schedule` runs syncs in a loop, for systemd.
 - `schedule --show` shows the web service's schedule.
 - `schedule --on|--off` turns that schedule on or off.
-- `schedule --every INTERVAL` sets it, for example `600`, `10m`, `6h` or `1d`. The interval runs from 1 minute to 30 days.
+- `schedule --every INTERVAL` sets it, for example `600`, `10m`, `6h` or `1d`. The interval runs from 1 minute to 30 days. It switches back from a cron expression.
+- `schedule --cron "EXPRESSION"` sets a crontab(5) expression in local time, for example `"0 3 * * *"` or `@daily`. It cannot be combined with `--every`.
 - `jobs [--limit N]` lists recent syncs and library moves, newest first.
 - `jobs --clear` removes finished jobs.
 

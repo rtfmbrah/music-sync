@@ -4,7 +4,7 @@ import "@fontsource-variable/manrope/wght.css"
 import "./style.css"
 import App from "./App.vue"
 import SourcesView from "./views/SourcesView.vue"
-import PlaylistView from "./views/PlaylistView.vue"
+import SourceView from "./views/SourceView.vue"
 import LibraryView from "./views/LibraryView.vue"
 import JobsView from "./views/JobsView.vue"
 import CandidatesView from "./views/CandidatesView.vue"
@@ -17,7 +17,7 @@ const router = createRouter({
   routes: [
     { path: "/", redirect: "/sources" },
     { path: "/sources", component: SourcesView },
-    { path: "/sources/:id", component: PlaylistView },
+    { path: "/sources/:id", component: SourceView },
     { path: "/library", component: LibraryView },
     { path: "/jobs", component: JobsView },
     { path: "/review", component: CandidatesView },

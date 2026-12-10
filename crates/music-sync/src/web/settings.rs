@@ -67,6 +67,9 @@ pub(super) async fn clear_jobs(State(web): State<Web>) -> Response {
 pub(super) struct ScheduleInput {
     enabled: bool,
     interval_seconds: u64,
+    /// A cron expression; missing or empty means the interval.
+    #[serde(default)]
+    cron: Option<String>,
 }
 
 pub(super) async fn schedule(State(web): State<Web>) -> Response {
@@ -78,10 +81,11 @@ pub(super) async fn set_schedule(
     Json(input): Json<ScheduleInput>,
 ) -> Response {
     work(move || {
-        Ok(json!(
-            web.app
-                .set_schedule(input.enabled, input.interval_seconds)?
-        ))
+        Ok(json!(web.app.set_schedule(
+            input.enabled,
+            input.interval_seconds,
+            input.cron.as_deref()
+        )?))
     })
     .await
 }

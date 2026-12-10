@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{
   url?: string | null
   collage?: string[]
   kind?: "playlist" | "track" | "album"
-  size?: "track" | "row" | "header" | "fill"
+  size?: "track" | "row" | "header" | "large" | "fill"
 }>(), { kind: "playlist", size: "row" })
 const failed = ref(false)
 const near = useNearScreen(useTemplateRef<HTMLElement>("frame"))
@@ -17,7 +17,7 @@ const tiles = computed(() => !props.url && (props.collage?.length ?? 0) >= 4 ? p
 const shown = computed(() => props.url || (tiles.value.length ? null : props.collage?.[0]))
 watch(shown, () => { failed.value = false })
 // "fill" takes the width of its container, as on the Sources tiles.
-const pixels = computed(() => ({ track: 28, row: 40, header: 72, fill: 96 })[props.size])
+const pixels = computed(() => ({ track: 28, row: 40, header: 72, large: 208, fill: 96 })[props.size])
 const glyph = computed(() => ({ playlist: ListMusic, track: Music2, album: Disc3 })[props.kind])
 </script>
 

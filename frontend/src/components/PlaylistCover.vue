@@ -12,7 +12,7 @@ type Cover = Pick<Playlist, "cover_url" | "own_cover" | "youtube_cover" | "colla
 
 // A playlist's cover with a menu: an image of the owner's, the cover from YouTube, or the
 // collage of its first four tracks, which is what a playlist shows until the owner chooses.
-const props = defineProps<{ sourceId: number; cover: Cover }>()
+const props = withDefaults(defineProps<{ sourceId: number; cover: Cover; size?: "header" | "large" }>(), { size: "header" })
 const emit = defineEmits<{ changed: [cover: Cover] }>()
 const busy = defineModel<boolean>("busy", { default: false })
 const { report, fail, refresh } = useWorkspace()
@@ -47,8 +47,8 @@ async function choose(action: () => Promise<unknown>, done: string) {
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <button type="button" class="cover-edit" :aria-label="m.changeCover" :aria-busy="busy" :disabled="busy">
-        <CoverArt :url="url" :collage="cover.collage" size="header" />
-        <span class="cover-edit-mark" aria-hidden="true"><ImageUp :size="18" /></span>
+        <CoverArt :url="url" :collage="cover.collage" :size="size" />
+        <span class="cover-edit-mark" aria-hidden="true"><ImageUp :size="size === 'large' ? 24 : 18" /></span>
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start">

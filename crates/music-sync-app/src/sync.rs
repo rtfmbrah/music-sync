@@ -99,7 +99,7 @@ impl App {
                 .as_mut()
                 .filter(|schedule| crate::jobs::schedule_due(Some(schedule)))
         {
-            schedule.next_run_at = Some(crate::jobs::next_run(schedule.interval_seconds));
+            schedule.next_run_at = Some(crate::jobs::next_run(schedule));
             return Ok(Some((source_id, false)));
         }
         Ok(None)

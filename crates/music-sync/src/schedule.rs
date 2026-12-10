@@ -7,7 +7,7 @@ use crate::{cli::ScheduleArgs, config::Config, display};
 /// Shows or changes the web service's schedule. Without options it syncs in a loop, for a
 /// systemd service, and never returns.
 pub fn run(app: &App, config: &Config, args: &ScheduleArgs) -> Result<bool> {
-    let change = args.on || args.off || args.every.is_some();
+    let change = args.on || args.off || args.every.is_some() || args.cron.is_some();
     if !args.show && !change {
         loop {
             if let Err(error) = app.sync(None) {
@@ -18,15 +18,24 @@ pub fn run(app: &App, config: &Config, args: &ScheduleArgs) -> Result<bool> {
     }
     let mut schedule = app.schedule(config.interval.as_secs())?;
     if change {
+        let cron = match (&args.cron, args.every) {
+            (Some(cron), _) => Some(cron.as_str()),
+            (None, Some(_)) => None,
+            (None, None) => schedule.cron.as_deref(),
+        };
         schedule = app.set_schedule(
             args.on || (!args.off && schedule.enabled),
             args.every.unwrap_or(schedule.interval_seconds),
+            cron,
         )?;
     }
+    let times = schedule.cron.as_deref().map_or_else(
+        || format!("every {}", duration(schedule.interval_seconds)),
+        |cron| format!("at \"{}\"", display(cron)),
+    );
     println!(
-        "Web schedule {}, every {}{}",
+        "Web schedule {}, {times}{}",
         if schedule.enabled { "on" } else { "off" },
-        duration(schedule.interval_seconds),
         schedule
             .next_run_at
             .filter(|_| schedule.enabled)

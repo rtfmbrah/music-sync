@@ -84,6 +84,10 @@ impl State {
 pub struct Schedule {
     pub enabled: bool,
     pub interval_seconds: u64,
+    /// A cron expression in the server's local time. When set, it decides the runs and the
+    /// interval waits for the owner to switch back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
     pub next_run_at: Option<String>,
 }
 

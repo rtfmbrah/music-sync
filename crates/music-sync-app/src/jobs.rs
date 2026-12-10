@@ -5,11 +5,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::Utc;
+use chrono::{Local, Utc};
 
 use crate::model::{Continuation, Job, JobKind, Recording, Schedule, Snapshot, State};
 use crate::ports::{Error, Result};
-use crate::{App, epoch, stamp};
+use crate::{App, cron::Cron, epoch, stamp};
 
 /// The schedule intervals the owner may choose: a minute to thirty days, in seconds.
 const INTERVALS: std::ops::RangeInclusive<u64> = 60..=30 * 86400;
@@ -106,20 +106,36 @@ impl App {
         Ok(self.store.load()?.schedule.unwrap_or(Schedule {
             enabled: false,
             interval_seconds: default_interval.clamp(*INTERVALS.start(), *INTERVALS.end()),
+            cron: None,
             next_run_at: None,
         }))
     }
 
-    pub fn set_schedule(&self, enabled: bool, interval_seconds: u64) -> Result<Schedule> {
-        if !INTERVALS.contains(&interval_seconds) {
+    /// Turns the schedule on or off. It runs every `interval_seconds`, or at the times a cron
+    /// expression names; an expression that never runs is refused.
+    pub fn set_schedule(
+        &self,
+        enabled: bool,
+        interval_seconds: u64,
+        cron: Option<&str>,
+    ) -> Result<Schedule> {
+        let cron = cron.map(str::trim).filter(|cron| !cron.is_empty());
+        if !INTERVALS.contains(&interval_seconds)
+            || cron.is_some_and(|cron| {
+                cron.parse::<Cron>()
+                    .map_or(true, |cron| cron.next_after(&Local::now()).is_none())
+            })
+        {
             return Err(Error::Invalid);
         }
         self.change(|state| {
-            let schedule = Schedule {
+            let mut schedule = Schedule {
                 enabled,
                 interval_seconds,
-                next_run_at: enabled.then(|| next_run(interval_seconds)),
+                cron: cron.map(str::to_owned),
+                next_run_at: None,
             };
+            schedule.next_run_at = enabled.then(|| next_run(&schedule));
             state.schedule = Some(schedule.clone());
             Ok(schedule)
         })
@@ -337,10 +353,22 @@ fn falls_back(error: Error) -> bool {
     !(error.pauses_sync() || matches!(error, Error::Storage | Error::Busy))
 }
 
-/// When a schedule with this interval runs next.
-pub(crate) fn next_run(interval_seconds: u64) -> String {
-    let interval =
-        Duration::from_secs(interval_seconds.clamp(*INTERVALS.start(), *INTERVALS.end()));
+/// When a schedule runs next: at the next time its cron expression names, or one interval
+/// from now.
+pub(crate) fn next_run(schedule: &Schedule) -> String {
+    if let Some(next) = schedule
+        .cron
+        .as_deref()
+        .and_then(|cron| cron.parse::<Cron>().ok())
+        .and_then(|cron| cron.next_after(&Local::now()))
+    {
+        return next.to_rfc3339();
+    }
+    let interval = Duration::from_secs(
+        schedule
+            .interval_seconds
+            .clamp(*INTERVALS.start(), *INTERVALS.end()),
+    );
     // The clamp keeps the interval far inside chrono's range.
     let interval = chrono::Duration::from_std(interval).unwrap_or(chrono::Duration::days(30));
     (Utc::now() + interval).to_rfc3339()

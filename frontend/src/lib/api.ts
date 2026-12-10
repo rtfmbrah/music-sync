@@ -55,6 +55,7 @@ export interface Status {
 export interface Schedule {
   enabled: boolean
   interval_seconds: number
+  cron?: string | null
   next_run_at: string | null
 }
 
@@ -259,7 +260,8 @@ export const api = {
   jobs: () => request<Job[]>("/jobs"),
   clearJobs: () => request<void>("/jobs", "DELETE"),
   schedule: () => request<Schedule>("/settings/schedule"),
-  saveSchedule: (enabled: boolean, interval_seconds: number) => request<Schedule>("/settings/schedule", "PUT", { enabled, interval_seconds }),
+  saveSchedule: (enabled: boolean, interval_seconds: number, cron: string | null) =>
+    request<Schedule>("/settings/schedule", "PUT", { enabled, interval_seconds, cron }),
   libraryDir: () => request<{ path: string }>("/settings/library"),
   moveLibrary: (path: string) => request<Pick<Job, "id">>("/settings/library", "PUT", { path }),
   folders: (path: string) => request<FolderListing>(`/folders?path=${encodeURIComponent(path)}`),

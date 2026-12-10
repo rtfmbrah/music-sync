@@ -1,5 +1,6 @@
 //! Pacing, cooldowns, continuations and the schedule.
 
+use chrono::Timelike;
 use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex},
@@ -54,12 +55,15 @@ fn schedule_claims_one_overdue_run_and_clearing_retains_other_state() {
         },
     );
     assert!(!app.schedule(3600).unwrap().enabled);
-    assert!(matches!(app.set_schedule(true, 59), Err(Error::Invalid)));
     assert!(matches!(
-        app.set_schedule(true, 2_592_001),
+        app.set_schedule(true, 59, None),
         Err(Error::Invalid)
     ));
-    app.set_schedule(true, 60).unwrap();
+    assert!(matches!(
+        app.set_schedule(true, 2_592_001, None),
+        Err(Error::Invalid)
+    ));
+    app.set_schedule(true, 60, None).unwrap();
     assert!(app.run_scheduled_if_due().unwrap().is_none());
     {
         let mut state = store.0.lock().unwrap();
@@ -75,8 +79,28 @@ fn schedule_claims_one_overdue_run_and_clearing_retains_other_state() {
     assert_eq!(state.next_id, next_id);
     assert_eq!(state.cooldown_until, 42);
     assert!(state.schedule.unwrap().enabled);
-    app.set_schedule(false, 60).unwrap();
+    app.set_schedule(false, 60, None).unwrap();
     assert!(app.run_scheduled_if_due().unwrap().is_none());
+
+    // A cron expression decides the next run, and one cron cannot read or that never runs is
+    // refused.
+    for bad in ["0 3 * *", "0 0 30 feb *"] {
+        assert!(matches!(
+            app.set_schedule(true, 60, Some(bad)),
+            Err(Error::Invalid)
+        ));
+    }
+    let schedule = app.set_schedule(true, 60, Some(" 0 3 * * * ")).unwrap();
+    assert_eq!(schedule.cron.as_deref(), Some("0 3 * * *"));
+    let next = chrono::DateTime::parse_from_rfc3339(schedule.next_run_at.as_deref().unwrap())
+        .unwrap()
+        .with_timezone(&chrono::Local);
+    assert_eq!((next.hour(), next.minute()), (3, 0));
+    assert!(
+        next > chrono::Local::now() && next - chrono::Local::now() <= chrono::Duration::days(1)
+    );
+    // An empty expression switches back to the interval.
+    assert_eq!(app.set_schedule(true, 60, Some("")).unwrap().cron, None);
 }
 
 #[test]
@@ -145,7 +169,7 @@ fn schedule_poll_avoids_lock_until_due_and_claim_is_saved_with_job() {
     );
     assert!(app.run_scheduled_if_due().unwrap().is_none());
     assert_eq!(store.locks.load(Ordering::SeqCst), 0);
-    app.set_schedule(true, 60).unwrap();
+    app.set_schedule(true, 60, None).unwrap();
     let count = store.locks.load(Ordering::SeqCst);
     assert!(app.run_scheduled_if_due().unwrap().is_none());
     assert_eq!(store.locks.load(Ordering::SeqCst), count);
@@ -457,7 +481,7 @@ fn continuation_waits_for_a_batch_and_takes_priority_over_recurring_schedule() {
         },
     );
     let id = subscribe(&app, "PLbatchresume");
-    app.set_schedule(true, 60).unwrap();
+    app.set_schedule(true, 60, None).unwrap();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
