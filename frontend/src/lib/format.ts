@@ -1,5 +1,5 @@
 import { locale, m } from "./i18n"
-import type { Job, Source } from "./api"
+import type { Job, PlaylistEntry, Source } from "./api"
 
 const numeric = new Intl.NumberFormat(locale)
 const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" })
@@ -133,4 +133,9 @@ export function sourceError(value: string, kind: Source["kind"]) {
   } catch {
     return m.validYoutubeUrl
   }
+}
+
+/** Why a playlist track is not in the library, or nothing when it is. */
+export function missingLabel(missing: PlaylistEntry["missing"]) {
+  return missing === "unavailable" ? m.trackUnavailable : missing === "pending" ? m.notDownloaded : ""
 }

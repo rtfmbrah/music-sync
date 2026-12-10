@@ -21,7 +21,13 @@ const upstream = [
   { id: "source-b", track_id: "BBBBBBB0002", title: "Evening Edit" },
 ]
 
-async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; collage?: string[]; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
+// Twelve tracks; the third is unavailable on YouTube and the fourth not downloaded yet.
+const longList = Array.from({ length: 12 }, (_, index) => ({
+  id: `long-${index + 1}`, track_id: `L${String(index + 1).padStart(10, "0")}`, title: `Track ${index + 1}`,
+  missing: index === 2 ? "unavailable" as const : index === 3 ? "pending" as const : null,
+}))
+
+async function mockApi(page: Page, options: { long?: boolean; noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; collage?: string[]; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
   let sources: Source[] = [{ id: 1, name: "Abendmix", kind: "playlist", url: "https://music.youtube.com/playlist?list=PLsynthetic" }]
   if (options.local) sources.push({ id: 7, name: "Road Trip", kind: "local", url: "/srv/music/_playlists/Road Trip.m3u", tracks: 2, missing: 0 })
   let libraryPath = "/srv/music-sync/library"
@@ -36,7 +42,7 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     ],
   }]
   let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, next_run_at: null as string | null }
-  const baseline = options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
+  const baseline = options.long ? longList : options.duplicates ? [...upstream, { ...upstream[0], id: "source-a-repeat" }] : upstream
   let playlist: Playlist = { upstream: baseline, effective: baseline, has_overlay: false, revision: "before", suspect_count: options.suspectCount, collage: options.collage, youtube_cover: false }
   if (options.collage) sources[0].collage = options.collage
   const assets: Asset[] = [{ id: "AAAAAAA0001", title: "Morning Cut", artist: options.artist ?? "Example Artist", album: "Example release", path: "Artists/Example Artist/Example release/Morning Cut.opus", cover_url: coverUrl }]
@@ -106,7 +112,7 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
           return route.fulfill({ status: 409, json: { message: "The revision is out of date." } })
         }
         playlist = { upstream: baseline, effective: entries.map(({ id, track_id }, index) => ({
-          id: id ?? `result-${index}`, track_id, title: upstream.find(entry => entry.track_id === track_id)?.title,
+          id: id ?? `result-${index}`, track_id, title: baseline.find(entry => entry.track_id === track_id)?.title,
         })), has_overlay: true, revision: "after" }
         return noContent()
       }
@@ -336,19 +342,85 @@ test("puts page actions in the thumb zone on a phone", async ({ page }) => {
 })
 
 test("aligns original and shared playlist rows at one height", async ({ page }) => {
-  await mockApi(page)
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto("/#/sources/1")
-    const original = page.getByRole("region", { name: "YouTube original" }).locator(".track-row")
-    const effective = page.getByTestId("effective-tracks").locator(".track-row")
-    await expect(original.first()).toBeVisible()
-    await expect(effective.first()).toBeVisible()
-    const heights = async (rows: typeof original) => (await rows.evaluateAll(items =>
-      items.map(item => Math.round(item.getBoundingClientRect().height))))
-    const all = [...await heights(original), ...await heights(effective)]
-    expect(new Set(all).size, `row heights at ${width}px: ${all.join(", ")}`).toBe(1)
-  }
+  await mockApi(page, { long: true })
+  await page.goto("/#/sources/1")
+  const original = page.getByRole("region", { name: "YouTube original" }).locator(".track-list > li")
+  const effective = page.getByTestId("effective-tracks").locator(":scope > li:not(.drop-line)")
+  await expect(original.first()).toBeVisible()
+  await page.getByTestId("effective-tracks").getByRole("button", { name: "Move Track 6 up" }).click()
+  await page.getByTestId("effective-tracks").getByRole("button", { name: "Remove Track 2" }).click()
+  // Every row of the original sits at the same height as its partner, gaps included.
+  const tops = async (rows: typeof original) => rows.evaluateAll(items => items.map(item => {
+    const box = item.getBoundingClientRect()
+    return `${Math.round(box.top)}:${Math.round(box.height)}`
+  }))
+  expect(await tops(original)).toEqual(await tops(effective))
+
+  // A phone shows the shared playlist alone, at one row height.
+  await page.setViewportSize({ width: 390, height: 900 })
+  await expect(page.getByRole("region", { name: "YouTube original" })).toHaveCount(0)
+  const heights = await page.getByTestId("effective-tracks").locator(".track-row").evaluateAll(items =>
+    items.map(item => Math.round(item.getBoundingClientRect().height)))
+  expect(new Set(heights).size, `row heights: ${heights.join(", ")}`).toBe(1)
+})
+
+test("compares the playlists with lines for moved tracks and folds what did not change", async ({ page }) => {
+  const writes = await mockApi(page, { long: true })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/#/sources/1")
+  const shared = page.getByTestId("effective-tracks")
+  const row = (title: string) => shared.locator(".track-row").filter({ has: page.getByTitle(title, { exact: true }) })
+  await expect(row("Track 3").getByText("Unavailable")).toBeVisible()
+  await expect(row("Track 4").getByText("Not downloaded")).toBeVisible()
+  // Nothing changed yet: every track shows and no line is drawn.
+  await expect(shared.locator(".track-row")).toHaveCount(12)
+  await expect(page.locator(".diff-links path")).toHaveCount(0)
+
+  // Drag Track 10 by its number to the top.
+  const grip = (await row("Track 10").locator(".track-grip").boundingBox())!
+  const first = (await row("Track 1").boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, first.y + 4, { steps: 8 })
+  await expect(page.locator(".drop-line")).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator(".drop-line")).toHaveCount(0)
+  await expect(shared.locator(".track-row").first()).toContainText("Track 10")
+  await expect(row("Track 10").getByText("From 10")).toBeVisible()
+  await expect(page.locator(".diff-links path")).toHaveCount(1)
+  // Tracks 3 to 7 fold away between the edges of the change; opening shows them again.
+  const fold = shared.getByRole("button", { name: "Show 5 unchanged tracks" })
+  await expect(fold).toBeVisible()
+  await expect(row("Track 5")).toHaveCount(0)
+  await fold.click()
+  await expect(row("Track 5")).toBeVisible()
+
+  // Escape puts a dragged row back.
+  const second = (await row("Track 2").locator(".track-grip").boundingBox())!
+  await page.mouse.move(second.x + 4, second.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(second.x + 4, second.y + 200, { steps: 5 })
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect(shared.locator(".track-row").nth(2)).toContainText("Track 2")
+
+  // A removed track stays in the original, marked, and comes back where it stood.
+  await shared.getByRole("button", { name: "Remove Track 2" }).click()
+  const original = page.getByRole("region", { name: "YouTube original" })
+  await expect(original.locator('.track-row[data-change="removed"]')).toContainText("Track 2")
+  await original.getByRole("button", { name: "Restore Track 2" }).click()
+  await expect(original.locator('.track-row[data-change="removed"]')).toHaveCount(0)
+
+  await shared.getByRole("button", { name: "Remove Track 12" }).click()
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("Local changes saved", { exact: true })).toBeVisible()
+  expect(writes.at(-1)).toEqual({ revision: "before", entries: [10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map(n => ({ id: `long-${n}`, track_id: longList[n - 1].track_id })) })
+
+  // On a phone the removed track shows in place in the one list.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(shared.locator('.track-row[data-change="removed"]')).toContainText("Track 12")
+  await expect(shared.getByRole("button", { name: "Restore Track 12" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test("shows track and album covers, with a glyph where a track has none", async ({ page }) => {

@@ -140,10 +140,22 @@ pub(super) async fn playlist(State(web): State<Web>, Path(id): Path<u64>) -> Res
         let entries = |items: &[music_sync_core::playlist::Entry]| items.iter().map(|entry| {
             let asset = state.assets.get(state.aliases.get(&entry.track_id).unwrap_or(&entry.track_id));
             let title = asset.and_then(|asset| asset.edits.as_ref().and_then(|edit| edit.title.as_ref()).or(Some(&asset.metadata.title))).or_else(|| source.listed_titles.get(&entry.track_id));
-            json!({"id":entry.id,"track_id":entry.track_id,"title":title,"cover_url":asset.and_then(track_cover_url)})
+            json!({"id":entry.id,"track_id":entry.track_id,"title":title,"cover_url":asset.and_then(track_cover_url),"missing":missing(&state, &entry.track_id, asset.is_some())})
         }).collect::<Vec<_>>();
         Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":cover_url(source),"own_cover":source.own_cover,"youtube_cover":youtube_cover(source),"collage":collage(&state, source),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
     }).await
+}
+
+/// Why an entry is not in the library: YouTube reported the video unavailable, or no sync has
+/// downloaded it yet. Entries from the music server are there by definition.
+fn missing(state: &model::State, track_id: &str, in_library: bool) -> Option<&'static str> {
+    if in_library || !music_sync_core::video_id(track_id) {
+        None
+    } else if state.unavailable_tracks.contains_key(track_id) {
+        Some("unavailable")
+    } else {
+        Some("pending")
+    }
 }
 
 #[derive(Deserialize)]
@@ -190,4 +202,23 @@ pub(super) async fn accept_snapshot(
 
 pub(super) async fn accept_remote(State(web): State<Web>, Path(id): Path<u64>) -> Response {
     done(move || web.app.accept_remote_state(id)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use music_sync_app::model::{State, UnavailableTrack};
+
+    use super::missing;
+
+    #[test]
+    fn an_entry_outside_the_library_says_why() {
+        let mut state = State::default();
+        state
+            .unavailable_tracks
+            .insert("bbbbbbbbbbb".to_owned(), UnavailableTrack::default());
+        assert_eq!(missing(&state, "aaaaaaaaaaa", true), None);
+        assert_eq!(missing(&state, "aaaaaaaaaaa", false), Some("pending"));
+        assert_eq!(missing(&state, "bbbbbbbbbbb", false), Some("unavailable"));
+        assert_eq!(missing(&state, "nav:song-1", false), None);
+    }
 }

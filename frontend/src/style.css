@@ -279,13 +279,41 @@ a.record-title:hover { text-decoration: underline; }
 
 /* Playlist */
 .playlist-identity { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
-.playlist-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+/* The original and the shared playlist line up row for row; the gap between them holds the lines
+   that join a moved track's old and new place. Both headers have one height, so rows align. */
+.playlist-diff { display: grid; grid-template-columns: minmax(0, 1fr) 3rem minmax(0, 1fr); align-items: start; }
+.playlist-diff > .playlist-panel > header { height: 3rem; align-items: center; }
+.diff-links { width: 100%; margin-top: calc(3rem + 1px); overflow: visible; }
+.diff-links path { fill: none; stroke: var(--muted-foreground); stroke-opacity: .75; stroke-width: 1.5; }
+.diff-links path[data-active] { stroke: var(--primary); stroke-opacity: 1; stroke-width: 2; }
 .playlist-panel { min-width: 0; align-self: start; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
 .playlist-panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .75rem .875rem; border-bottom: 1px solid var(--border); }
 .playlist-panel > header p { color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 .playlist-panel > .muted-state { margin: .875rem; }
 .track-row { display: flex; gap: .5rem; align-items: center; height: var(--row-track); padding-inline: .5rem .375rem; }
-.track-row + .track-row { border-top: 1px solid var(--border); }
+.track-list { position: relative; }
+.track-list > li + li { border-top: 1px solid var(--border); }
+.track-list > li:not(.drop-line) { content-visibility: auto; contain-intrinsic-size: auto var(--row-track); }
+.track-row[data-change="added"] { box-shadow: inset 2px 0 var(--success); }
+.track-row[data-change="removed"] { box-shadow: inset 2px 0 var(--destructive); }
+.track-row[data-change="removed"] .track-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted-foreground) 60%, transparent); }
+.track-row[data-change="moved"] { box-shadow: inset 2px 0 color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.track-row[data-active] { background: var(--accent); }
+.track-mark { flex: none; font-size: var(--text-meta); color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track-mark[data-missing="unavailable"] { color: var(--destructive); }
+.track-gap, .track-fold { height: var(--row-track); background: color-mix(in oklab, var(--background) 55%, var(--card)); }
+.track-fold-button { width: 100%; height: 100%; padding-inline: 3.25rem .75rem; text-align: start; font-size: var(--text-meta); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.track-fold-button:hover { color: var(--foreground); }
+.track-fold-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* The number is the drag handle; the grip shows on hover, and always where there is no hover. */
+.track-grip { display: flex; align-items: center; justify-content: flex-end; gap: .125rem; height: var(--row-track); cursor: grab; touch-action: none; }
+.track-grip[data-disabled] { cursor: default; }
+.track-grip-icon { width: .875rem; height: .875rem; flex: none; opacity: 0; transition: opacity .12s; }
+.track-row:hover .track-grip:not([data-disabled]) .track-grip-icon, .track-row[data-dragging] .track-grip-icon { opacity: 1; }
+.track-list[data-dragging] { cursor: grabbing; user-select: none; }
+.track-row[data-dragging] { position: relative; z-index: 2; background: var(--card); box-shadow: 0 8px 20px rgb(0 0 0 / .4); }
+.drop-line { position: absolute; inset-inline: .375rem 0; z-index: 3; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--primary); pointer-events: none; }
+.drop-line::before { content: ""; position: absolute; inset-inline-start: -.375rem; top: -3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); }
 .track-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .track-index { flex: 0 0 2.25rem; text-align: end; padding-inline-end: .25rem; font-size: var(--text-meta); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .track-row .item-actions [data-slot="button"] { width: 1.875rem; height: 1.875rem; }
@@ -445,7 +473,7 @@ a.record-title:hover { text-decoration: underline; }
 
 @media (max-width: 680px) {
   .asset-album { display: none; }
-  .playlist-columns { grid-template-columns: minmax(0, 1fr); }
+  .playlist-diff { grid-template-columns: minmax(0, 1fr); }
   .source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem .875rem; }
   .review-where { display: none; }
   .review-option, .review-detail .review-option, .review-detail-original, .review-detail-foot { padding-inline-start: .875rem; }
@@ -475,6 +503,7 @@ a.record-title:hover { text-decoration: underline; }
 .cover-edit-mark { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: rgb(0 0 0 / .5); color: #fff; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .cover-edit:hover .cover-edit-mark, .cover-edit:focus-visible .cover-edit-mark, .cover-edit[aria-busy="true"] .cover-edit-mark { opacity: 1; }
 @media (hover: none) {
+  .track-grip:not([data-disabled]) .track-grip-icon { opacity: .6; }
   .cover-edit-mark { inset: auto -.25rem -.25rem auto; width: 1.75rem; height: 1.75rem; border: 2px solid var(--background); border-radius: 999px; background: var(--foreground); color: var(--background); opacity: 1; }
   .cover-edit-mark svg { width: .875rem; height: .875rem; }
 }

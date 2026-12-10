@@ -63,6 +63,8 @@ export interface PlaylistEntry {
   track_id: string
   title?: string | null
   cover_url?: string | null
+  /** Why the track is not in the library: YouTube reports it unavailable, or no sync loaded it yet. */
+  missing?: "unavailable" | "pending" | null
 }
 
 export interface Playlist {
