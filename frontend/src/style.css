@@ -750,6 +750,9 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
   }
 }
 
+/* Where the page animates a disclosure itself (lib/unfold.ts), its chevron turns back as the fold starts. */
+:is(.job-entry, .album, .folder-node, .review-entry)[data-closing] > summary .folder-chevron { transform: none; }
+
 /* Menus, selects and dialogs open on the same curve; they leave faster than they come. */
 [data-slot="dialog-content"], [data-slot="dialog-overlay"], [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
 [data-slot="select-content"], [data-slot="dropdown-menu-content"] {

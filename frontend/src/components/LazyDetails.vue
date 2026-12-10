@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shallowRef, watch } from "vue"
+import { vUnfold } from "@/lib/unfold"
 
 /**
  * A `<details>` that renders its body only once opened, so a long list of closed albums or
@@ -12,7 +13,7 @@ watch(() => props.open, (value) => { if (value) shown.value = true })
 </script>
 
 <template>
-  <details :open="open" @toggle="shown ||= ($event.target as HTMLDetailsElement).open">
+  <details v-unfold :open="open" @toggle="shown ||= ($event.target as HTMLDetailsElement).open">
     <summary @click="shown = true"><slot name="summary" /></summary>
     <slot v-if="shown" />
   </details>

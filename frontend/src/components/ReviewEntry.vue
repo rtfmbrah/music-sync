@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import CoverArt from "@/components/CoverArt.vue"
 import ReplaceTrack from "@/components/ReplaceTrack.vue"
 import type { Candidate, ReviewGroup } from "@/lib/api"
+import { vUnfold } from "@/lib/unfold"
 import { approvedOf, knownTitle, optionMeta, originalMeta, titleOf, youtube } from "@/lib/review"
 
 /** A missing or replaced track as a disclosure: opened, it shows the original and every choice. */
@@ -20,7 +21,7 @@ const meta = computed(() => originalMeta(props.group))
 </script>
 
 <template>
-  <details class="review-entry">
+  <details v-unfold class="review-entry">
     <summary>
       <ChevronRight class="folder-chevron" :size="16" aria-hidden="true" />
       <CoverArt :url="cover" kind="track" size="row" />

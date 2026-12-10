@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import EmptyState from "@/components/EmptyState.vue"
 import type { Job } from "@/lib/api"
 import { isActive, jobTitle } from "@/lib/format"
+import { vUnfold } from "@/lib/unfold"
 import { useWorkspace } from "@/lib/workspace"
 
 const { jobs, jobError, sources, refreshJobs, report } = useWorkspace()
@@ -42,7 +43,7 @@ const title = (job: Job) => jobTitle(job, sources.value)
     <h2 id="running-title" class="section-title">{{ m.running }}</h2>
     <ul class="record-list">
       <li v-for="job in running" :key="job.id">
-        <details class="job-entry" open>
+        <details v-unfold class="job-entry" open>
           <summary><ChevronRight class="folder-chevron" :size="16" aria-hidden="true" /><JobDetails :job="job" :title="title(job)" /></summary>
           <JobSteps :job="job" :sources="sources" />
         </details>
@@ -54,7 +55,7 @@ const title = (job: Job) => jobTitle(job, sources.value)
     <h2 id="history-title" class="section-title">{{ m.history }}</h2>
     <ul class="record-list">
       <li v-for="job in history" :key="job.id">
-        <details class="job-entry">
+        <details v-unfold class="job-entry">
           <summary><ChevronRight class="folder-chevron" :size="16" aria-hidden="true" /><JobDetails :job="job" :title="title(job)" /></summary>
           <JobSteps :job="job" :sources="sources" />
         </details>

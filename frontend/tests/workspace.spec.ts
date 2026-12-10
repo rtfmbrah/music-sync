@@ -1464,3 +1464,41 @@ test("pauses, resumes and stops a running sync from Activity", async ({ page }) 
   await expect(page.getByText("Stops after the current track")).toBeVisible()
   expect(actions).toEqual(["pause", "resume", "stop"])
 })
+
+test("unfolds a job in browsers whose stylesheet cannot animate a disclosure", async ({ page }) => {
+  // A browser without ::details-content: the page animates the height itself.
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS)
+    CSS.supports = ((...args: [string, string?]) => args[0] === "selector(::details-content)" ? false : supports(...args)) as typeof CSS.supports
+    document.addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"),
+      { textContent: "details::details-content { transition: none !important; }" })))
+  })
+  await mockApi(page, { steps: true })
+  await page.goto("/#/jobs")
+  const entry = page.locator("details.job-entry").first()
+  await expect(entry).not.toHaveAttribute("open")
+  // Heights over the fold, sampled from the click on.
+  const height = () => entry.evaluate(details => Math.round(details.getBoundingClientRect().height))
+  const unfold = async () => {
+    await entry.locator("summary").click()
+    const heights: number[] = []
+    for (let i = 0; i < 12; i++) { heights.push(await height()); await page.waitForTimeout(35) }
+    return heights
+  }
+  const closed = await height()
+  const opening = await unfold()
+  const open = opening.at(-1)!
+  expect(open).toBeGreaterThan(closed + 40)
+  expect(opening.some(height => height > closed + 5 && height < open - 5), `heights: ${opening.join(" ")}`).toBe(true)
+  await expect(entry).toHaveAttribute("open", "")
+  await expect(entry.getByText("Albums and genres")).toBeVisible()
+
+  const closing = await unfold()
+  expect(closing.some(height => height > closed + 5 && height < open - 5), `heights: ${closing.join(" ")}`).toBe(true)
+  expect(closing.at(-1)).toBe(closed)
+  await expect(entry).not.toHaveAttribute("open")
+  // The keyboard opens it the same way.
+  await entry.locator("summary").focus()
+  await page.keyboard.press("Enter")
+  await expect(entry).toHaveAttribute("open", "")
+})
