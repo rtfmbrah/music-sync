@@ -42,8 +42,6 @@ const local = computed(() => source.value?.kind === "local")
 // A single track has no playlist to edit; its page holds the settings alone.
 const single = computed(() => source.value?.kind === "track")
 const coverBusy = ref(false)
-const coverNote = computed(() => coverBusy.value ? m.savingCover
-  : playlist.value?.own_cover ? m.coverOwn : playlist.value?.youtube_cover ? m.coverYoutube : m.coverCollage)
 const playlistState = computed(() => dirty.value ? m.unsavedChanges : playlist.value?.has_overlay ? m.savedChanges : local.value ? m.matchesImport : m.matchesYoutube)
 const titles = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.title])))
 const covers = computed(() => new Map((status.value?.assets ?? []).map(asset => [asset.track_id ?? asset.id, asset.cover_url])))
@@ -237,7 +235,7 @@ async function confirmRemote() {
 </script>
 
 <template>
-  <PageHeader :title="source ? sourceName(source) : m.source" :description="single ? undefined : local ? m.localPlaylistDescription : m.playlistDescription">
+  <PageHeader :title="source ? sourceName(source) : m.source">
     <template #before><RouterLink to="/sources" class="back-link"><ArrowLeft :size="16" aria-hidden="true" /> {{ m.sources }}</RouterLink></template>
   </PageHeader>
   <PageNotice v-if="pageError" tone="error">{{ pageError }}
@@ -249,11 +247,10 @@ async function confirmRemote() {
 
   <section v-if="source && (playlist || single)" class="source-overview" aria-labelledby="source-settings-title">
     <h2 id="source-settings-title" class="sr-only">{{ m.sourceSettings }}</h2>
-    <figure class="source-cover">
+    <div class="source-cover">
       <PlaylistCover v-if="playlist" v-model:busy="coverBusy" :source-id="sourceId" :cover="playlist" size="large" @changed="cover => Object.assign(playlist!, cover)" />
       <CoverArt v-else :url="source.cover_url" kind="track" size="large" />
-      <figcaption v-if="playlist" class="source-cover-note" role="status">{{ coverNote }}</figcaption>
-    </figure>
+    </div>
     <SourceForm v-if="!local" :source="source" @saved="sourceSaved">
       <Button type="button" variant="outline" class="source-remove" @click="removeOpen = true"><Trash2 aria-hidden="true" /> {{ m.removeSource }}</Button>
     </SourceForm>

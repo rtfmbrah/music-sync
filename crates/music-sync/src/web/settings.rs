@@ -4,11 +4,11 @@ use std::path::PathBuf;
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use music_sync_app::{albums, ports::Error};
+use music_sync_app::{albums, model::JobAction, ports::Error};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -47,16 +47,39 @@ pub(super) async fn sync(State(web): State<Web>, Json(input): Json<SyncRequest>)
 
 pub(super) async fn jobs(State(web): State<Web>) -> Response {
     work(move || {
+        let state = web.app.snapshot()?;
         Ok(json!(
-            web.app
-                .snapshot()?
+            state
                 .jobs
-                .into_iter()
+                .iter()
                 .rev()
+                .map(|job| {
+                    let mut view = json!(job);
+                    // A request the job has not reached yet, so the page can say so.
+                    if let Some(control) =
+                        state.job_control.filter(|control| control.job_id == job.id)
+                    {
+                        view["requested"] = json!(control.action);
+                    }
+                    view
+                })
                 .collect::<Vec<_>>()
         ))
     })
     .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct JobInput {
+    action: JobAction,
+}
+
+pub(super) async fn control_job(
+    State(web): State<Web>,
+    Path(id): Path<u64>,
+    Json(input): Json<JobInput>,
+) -> Response {
+    done(move || web.app.control_job(id, input.action)).await
 }
 
 pub(super) async fn clear_jobs(State(web): State<Web>) -> Response {

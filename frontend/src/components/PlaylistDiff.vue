@@ -11,7 +11,9 @@ import { useRowDrag } from "@/lib/rowDrag"
 // The original and the shared playlist side by side, row for row. Lines join a moved track's
 // old and new place, unchanged runs fold away, and the shared side is edited by dragging a
 // row's number or with its buttons. On a phone only the shared side shows, with removed tracks
-// in place.
+// in place. A playlist that matches its original in full, with every track in the library,
+// shows as one plain list; once the owner edits it, the comparison appears without folding
+// what the owner was looking at.
 const props = defineProps<{
   original: PlaylistEntry[]
   edited: T[]
@@ -23,8 +25,14 @@ const props = defineProps<{
 const emit = defineEmits<{ move: [from: number, to: number]; remove: [index: number]; restore: [entry: PlaylistEntry, to: number] }>()
 
 const opened = ref(new Set<string>())
-watch(() => props.original, () => { opened.value = new Set() })
-const comparison = computed(() => compare(props.original, props.edited, opened.value))
+const unfolded = ref(false)
+watch(() => props.original, () => { opened.value = new Set(); unfolded.value = false })
+const whole = computed(() => compare(props.original, props.edited, opened.value, false))
+const complete = computed(() => !props.original.some(entry => entry.missing) && !props.edited.some(entry => entry.missing))
+// A playlist that matches its original in full is one plain list; nothing is folded away.
+const single = computed(() => !whole.value.changed && complete.value)
+const comparison = computed(() => single.value || unfolded.value ? whole.value : compare(props.original, props.edited, opened.value, true))
+watch(single, (now, before) => { if (before && !now) unfolded.value = true })
 const rows = computed(() => comparison.value.rows)
 const narrow = useMediaQuery("(max-width: 680px)")
 const shared = useTemplateRef<HTMLElement>("shared")
@@ -76,8 +84,8 @@ function hover(event: PointerEvent) {
 </script>
 
 <template>
-  <div class="playlist-diff">
-    <section v-if="!narrow" class="playlist-panel" aria-labelledby="upstream-title">
+  <div class="playlist-diff" :data-single="single || undefined">
+    <section v-if="!narrow && !single" class="playlist-panel" aria-labelledby="upstream-title">
       <header><h2 id="upstream-title" class="section-title">{{ originalTitle }}</h2><p>{{ m.trackCount(original.length) }}</p></header>
       <ol v-if="original.length" class="track-list" @pointerover="hover" @pointerleave="active = undefined">
         <template v-for="row in rows" :key="row.key">
@@ -92,7 +100,7 @@ function hover(event: PointerEvent) {
     </section>
 
     <!-- Rows are one row track tall plus the hairline between them. -->
-    <svg v-if="!narrow" class="diff-links" :style="{ height: `calc((var(--row-track) + 1px) * ${rows.length} - 1px)` }" :viewBox="`0 0 48 ${rows.length}`" preserveAspectRatio="none" aria-hidden="true">
+    <svg v-if="!narrow && !single" class="diff-links" :style="{ height: `calc((var(--row-track) + 1px) * ${rows.length} - 1px)` }" :viewBox="`0 0 48 ${rows.length}`" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient v-for="state in ['idle', 'active']" :id="`${gradient}-${state}`" :key="state" class="diff-flare-fill" :data-active="state === 'active' || undefined">
           <stop offset="0" class="diff-flare-row" /><stop offset="1" class="diff-flare-line" />
@@ -105,8 +113,8 @@ function hover(event: PointerEvent) {
       </g>
     </svg>
 
-    <section class="playlist-panel" aria-labelledby="effective-title">
-      <header><h2 id="effective-title" class="section-title">{{ m.sharedPlaylist }}</h2><p>{{ m.trackCount(edited.length) }}</p></header>
+    <section class="playlist-panel" :aria-labelledby="single ? undefined : 'effective-title'" :aria-label="single ? m.sharedPlaylist : undefined">
+      <header v-if="!single"><h2 id="effective-title" class="section-title">{{ m.sharedPlaylist }}</h2><p>{{ m.trackCount(edited.length) }}</p></header>
       <ol v-if="edited.length || original.length" ref="shared" class="track-list" data-testid="effective-tracks"
         :data-dragging="dragging !== null || undefined" @pointerover="hover" @pointerleave="active = undefined">
         <template v-for="(row, index) in rows" :key="row.key">

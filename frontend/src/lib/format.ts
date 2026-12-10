@@ -59,7 +59,7 @@ const jobLabels: Record<string, string> = {
   queued: m.queued, pending: m.queued, running: m.jobRunning, succeeded: m.complete,
   success: m.complete, complete: m.complete, completed: m.complete, done: m.complete, failed: m.failed,
   error: m.failed, partial: m.partial, unavailable: m.someUnavailable, interrupted: m.interrupted,
-  cooldown: m.cooldown, skipped: m.skipped, cancelled: m.cancelled,
+  cooldown: m.cooldown, skipped: m.skipped, cancelled: m.cancelled, paused: m.jobPaused, stopped: m.jobStopped,
 }
 
 export function jobLabel(status: string) {
@@ -88,7 +88,28 @@ export function jobTitle(job: Job, sources: Source[]) {
 }
 
 export function isActive(job: Job) {
-  return ["queued", "pending", "running"].includes(job.status)
+  return ["queued", "pending", "running", "paused"].includes(job.status)
+}
+
+/** Where a playlist entry leads: the library track it plays, or the review of a track YouTube
+ * no longer offers. A track still to download leads nowhere. */
+export function entryLink(entry: Pick<PlaylistEntry, "asset" | "missing" | "track_id">) {
+  if (entry.asset) return `/library?track=${encodeURIComponent(entry.asset)}`
+  if (entry.missing === "unavailable") return `/review?track=${encodeURIComponent(entry.track_id)}`
+  return undefined
+}
+
+/** The kind of source a YouTube link names: a playlist page, else a track when it names a video,
+ * else a playlist when it names a list. Follows the server's reading of the link. */
+export function linkKind(value: string): "playlist" | "track" | undefined {
+  try {
+    const url = new URL(value.trim())
+    if (url.pathname === "/playlist") return "playlist"
+    if (videoId(value)) return "track"
+    return url.searchParams.get("list") ? "playlist" : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function isProblem(job: Job) {

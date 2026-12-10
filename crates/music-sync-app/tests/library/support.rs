@@ -403,6 +403,7 @@ pub(crate) fn local_playlist(f: &Fixture, name: &str, tracks: &[&str]) -> u64 {
             accept_suspect: false,
             revision: 0,
             remote_conflict: false,
+            manual_only: false,
         },
     );
     f.store.save(&state).unwrap();

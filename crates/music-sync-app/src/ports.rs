@@ -34,6 +34,8 @@ pub enum Error {
     WaitingForIndex,
     NavidromeConflict,
     NavidromeChanged,
+    /// The owner stopped the job.
+    Stopped,
 }
 
 impl Display for Error {
@@ -90,6 +92,7 @@ impl Display for Error {
             Self::NavidromeChanged => out.write_str(
                 "The Navidrome playlist was edited during the sync. The next sync merges it.",
             ),
+            Self::Stopped => out.write_str("Stopped."),
         }
     }
 }

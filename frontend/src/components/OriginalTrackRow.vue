@@ -3,7 +3,7 @@ import { Undo2 } from "@lucide/vue"
 import TrackRow from "@/components/TrackRow.vue"
 import { Button } from "@/components/ui/button"
 import type { PlaylistEntry } from "@/lib/api"
-import { missingLabel } from "@/lib/format"
+import { entryLink, missingLabel } from "@/lib/format"
 import { m } from "@/lib/i18n"
 import type { Change } from "@/lib/playlistDiff"
 
@@ -25,7 +25,7 @@ const emit = defineEmits<{ restore: [entry: PlaylistEntry, to: number] }>()
 </script>
 
 <template>
-  <TrackRow :position="index + 1" :title="title" :cover="cover" :data-change="change" :data-link="link"
+  <TrackRow :position="index + 1" :title="title" :cover="cover" :to="entryLink(entry)" :data-change="change" :data-link="link"
     :data-active="active || undefined" :data-before="ghost ? before : undefined" :data-after="ghost ? before : undefined">
     <!-- An empty slot would fall back to the number. -->
     <template v-if="ghost" #index><span /></template>

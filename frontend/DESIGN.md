@@ -90,6 +90,7 @@ Components live in `frontend/src/components/`. Use an existing component before 
 - `EmptyState`: a title, an optional description, and an optional action. Use it instead of an ad hoc message.
 - `JobDetails`: a job with its state icon. The progress bar appears only while the job is running. An `aside` slot holds one action, such as "View activity" on Sources, which sits on the title line beside the time, sharing its baseline.
 - `JobSteps`: the timeline shown when an Activity job is opened, as a disclosure with the rotating ChevronRight, the pattern used by Library albums. It lists "Started", then each step (the source name, "Albums and genres", "Covers", or "Lyrics") with its summary, start time, and duration, then the end state with the total duration. A step left running in a job that is no longer active shows "Stopped before it finished.".
+- Activity job controls: a running or paused sync shows Pause or Resume, and Stop, aligned with the job's text column. Until the job obeys a request, a muted note reads "Pauses after the current track" or "Stops after the current track".
 - `FolderPicker`: an editable path with a Browse dialog for folders on the service host. It is used for the Import folder and the library folder on Settings. The folder list always starts with a "Parent folder" row, except at `/`. An empty folder shows "No subfolders." below that row. A failed listing shows the error above the list and keeps the previous list, so the user can navigate away.
 - `LoadingState` (props `label`, `kind`: `records`, `tracks`, `tiles`, `lines`, or `playlist`, and `count`): skeletons in the shape of the content, with a screen-reader label, built on `ui/skeleton`. A skeleton fades in after 150 ms, so a fast load shows no grey flash. It pulses slowly and stops under reduced motion. Every view uses it instead of loading text, and page summaries hold their line with a skeleton.
 - `LazyDetails`: a details element that renders its body only while it is open. Albums and folders use it.
@@ -111,13 +112,17 @@ Phones held sideways (`max-height: 520px`) return the page actions to the page h
 
 ## Sources page
 
-Sources are cover tiles in a grid, two columns on phones. Each tile shows the playlist cover, the title, the track count, and the missing count, and links to its source page at `/sources/:id` (`SourceView.vue`). Each tile has only a sync button. Editing and removal live on the source page.
+Sources are cover tiles in a grid, two columns on phones. Each tile shows the playlist cover, the title, the track count, and the missing count, and links to its source page at `/sources/:id` (`SourceView.vue`). Each tile has only a sync button. Editing and removal live on the source page. A sync strip above the grid shows the overall state and the "Sync all" action.
 
 ## Source page
 
 The page opens with an overview. A large cover (13rem, 10rem on phones) is the cover menu's button, and a caption names the cover in use: the owner's image, the YouTube cover, or the first four track covers. Beside it is `SourceForm`, the shared form for type, YouTube URL, optional name, and Save changes. `SourceDialog` only adds a source and uses the same form. Imported (local) playlists show no URL field, only Remove. Remove asks for confirmation and returns to Sources. Single tracks show the overview alone. Below, the playlist comparison sits in a collapsible "Tracks" section. `CollapsibleSection` takes `initially-open`, `lazy` (the content renders only after the first opening), and an `actions` slot beside the heading. The section remembers whether it was open. Its actions are the playlist state, refresh, Reset local changes, and Save playlist.
 
-Segmented toggle groups show the chosen segment in the foreground colour on a 12% foreground tint, and the other segments are muted. A sync strip above the grid shows the overall state and the "Sync all" action.
+A playlist that matches its original in full (no edits and no missing tracks) shows as one plain list, without the "Shared playlist" heading and without folds. Once it differs or has missing tracks, the two lists show side by side again. After the owner's first edit to such a list, the comparison shows unfolded. `CollapsibleSection` takes a `reveal` prop that opens it whatever the stored choice. Track titles in both lists link. A downloaded track opens Library at Tracks, scrolled to it with a brief highlight (`/library?track=<id>`). An unavailable track opens Review, with its group first in its section and the section opened (`/review?track=<id>`). The query is dropped after the page opens, and the router keeps the page's own scroll for these links.
+
+The source form has no type toggle. A line under the URL says "A playlist" or "A single track", detected from the link. Editing a source shows the checkbox "Include in automatic sync". The page description and the cover caption are removed.
+
+Segmented toggle groups show the chosen segment in the foreground colour on a 12% foreground tint, and the other segments are muted.
 
 ## Review page
 

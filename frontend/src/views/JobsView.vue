@@ -4,6 +4,7 @@ import { ChevronRight, RotateCw } from "@lucide/vue"
 import { computed, ref } from "vue"
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
 import { api } from "@/lib/api"
+import JobControls from "@/components/JobControls.vue"
 import JobDetails from "@/components/JobDetails.vue"
 import JobSteps from "@/components/JobSteps.vue"
 import PageHeader from "@/components/PageHeader.vue"
@@ -45,6 +46,7 @@ const title = (job: Job) => jobTitle(job, sources.value)
           <summary><ChevronRight class="folder-chevron" :size="16" aria-hidden="true" /><JobDetails :job="job" :title="title(job)" /></summary>
           <JobSteps :job="job" :sources="sources" />
         </details>
+        <JobControls v-if="job.kind !== 'library'" :job="job" :title="title(job)" />
       </li>
     </ul>
   </section>

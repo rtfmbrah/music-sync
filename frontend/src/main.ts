@@ -24,7 +24,8 @@ const router = createRouter({
     { path: "/settings", component: SettingsView },
     { path: "/:pathMatch(.*)*", redirect: "/sources" },
   ],
-  scrollBehavior: to => to.hash ? { el: to.hash } : { top: 0 },
+  // A page opened at a track scrolls to it itself, and dropping the query afterwards stays put.
+  scrollBehavior: (to, from) => to.hash ? { el: to.hash } : to.query.track || to.path === from.path ? false : { top: 0 },
 })
 
 const app = createApp(App).use(router)

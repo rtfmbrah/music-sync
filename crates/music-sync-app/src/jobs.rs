@@ -7,7 +7,9 @@ use std::{
 
 use chrono::{Local, Utc};
 
-use crate::model::{Continuation, Job, JobKind, Recording, Schedule, Snapshot, State};
+use crate::model::{
+    Continuation, Job, JobAction, JobControl, JobKind, Recording, Schedule, Snapshot, State,
+};
 use crate::ports::{Error, Result};
 use crate::{App, cron::Cron, epoch, stamp};
 
@@ -66,8 +68,9 @@ impl App {
         message: &str,
         total: usize,
     ) -> Result<Job> {
+        state.job_control = None;
         for earlier in &mut state.jobs {
-            if earlier.status == "running" {
+            if matches!(earlier.status.as_str(), "running" | "paused") {
                 earlier.status = "interrupted".into();
                 earlier.completed_at = Some(stamp());
                 earlier.message = "The process stopped during this job.".into();
@@ -143,7 +146,29 @@ impl App {
 
     pub fn clear_jobs(&self) -> Result<()> {
         self.change(|state| {
-            state.jobs.retain(|job| job.status == "running");
+            state
+                .jobs
+                .retain(|job| matches!(job.status.as_str(), "running" | "paused"));
+            Ok(())
+        })
+    }
+
+    /// Pauses, resumes or stops sync job `id`. The job obeys when it next reports progress,
+    /// which it does for every track, so the track it is downloading finishes first.
+    pub fn control_job(&self, id: u64, action: JobAction) -> Result<()> {
+        self.change(|state| {
+            let job = state
+                .jobs
+                .iter()
+                .find(|job| job.id == id)
+                .ok_or(Error::NotFound)?;
+            if job.kind != JobKind::Sync || !matches!(job.status.as_str(), "running" | "paused") {
+                return Err(Error::Conflict);
+            }
+            state.job_control = match action {
+                JobAction::Resume => None,
+                action => Some(JobControl { job_id: id, action }),
+            };
             Ok(())
         })
     }
@@ -217,7 +242,33 @@ impl App {
         self.progress(state, job)
     }
 
+    /// Stores the job's progress, after doing what the owner asked of it: waits while it is
+    /// paused, and fails with [`Error::Stopped`] once it is stopped.
     pub(crate) fn progress(&self, state: &mut State, job: &Job) -> Result<()> {
+        let mut paused = false;
+        loop {
+            match state.job_control {
+                Some(JobControl { job_id, action }) if job_id == job.id => match action {
+                    JobAction::Stop => return Err(Error::Stopped),
+                    JobAction::Pause => {
+                        if !paused {
+                            paused = true;
+                            let mut waiting = job.clone();
+                            "paused".clone_into(&mut waiting.status);
+                            self.record(state, &waiting)?;
+                        }
+                        // The owner keeps editing while the job waits.
+                        self.unlocked(state, || std::thread::sleep(Duration::from_secs(1)))?;
+                    }
+                    JobAction::Resume => state.job_control = None,
+                },
+                _ => return self.record(state, job),
+            }
+        }
+    }
+
+    /// Stores the job as it is.
+    pub(crate) fn record(&self, state: &mut State, job: &Job) -> Result<()> {
         let stored = state.jobs.last_mut().ok_or(Error::Storage)?;
         *stored = job.clone();
         self.store.save(state)?;

@@ -34,7 +34,7 @@ use review::{
     review, search_replacements, upload_replacement,
 };
 use settings::{
-    clear_jobs, jobs, library_dir, list_folders, move_library, save_cookies, schedule,
+    clear_jobs, control_job, jobs, library_dir, list_folders, move_library, save_cookies, schedule,
     set_schedule, status, sync, sync_log,
 };
 use sources::{
@@ -166,6 +166,7 @@ fn router(state: Web) -> Router {
         .route("/api/sources/:id/accept-remote", post(accept_remote))
         .route("/api/sync", post(sync))
         .route("/api/jobs", get(jobs).delete(clear_jobs))
+        .route("/api/jobs/:id", post(control_job))
         .route("/api/settings/schedule", get(schedule).put(set_schedule))
         .route("/api/settings/library", get(library_dir).put(move_library))
         .route("/api/settings/cookies", put(save_cookies))

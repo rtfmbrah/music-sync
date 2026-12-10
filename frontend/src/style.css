@@ -507,7 +507,6 @@ a.record-title:hover { text-decoration: underline; }
 /* A source's page opens with its cover beside what it is: type, link and name. */
 .source-overview { display: grid; grid-template-columns: 13rem minmax(0, 34rem); gap: 1.25rem 2.5rem; align-items: start; margin-bottom: 2.5rem; }
 .source-cover { display: grid; justify-items: start; gap: .625rem; margin: 0; }
-.source-cover-note { color: var(--muted-foreground); font-size: var(--text-meta); }
 .source-form { display: flex; flex-direction: column; gap: 1.25rem; }
 .source-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .source-form-actions > .source-remove { margin-inline-end: auto; color: var(--destructive); }
@@ -709,3 +708,19 @@ p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); mar
 /* Segmented choices: the chosen segment reads at a glance, the others recede. */
 [data-slot="toggle-group-item"][data-state="off"] { color: var(--muted-foreground); }
 [data-slot="toggle-group-item"][data-state="on"] { background: color-mix(in oklab, var(--foreground) 12%, transparent); color: var(--foreground); }
+
+/* Pause, resume and stop sit under a running job, in line with its text. */
+.job-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 .875rem .875rem 3.75rem; }
+.job-controls-note { flex-basis: 100%; color: var(--muted-foreground); font-size: var(--text-meta); }
+/* A playlist that matches its original is one list across the width. */
+.playlist-diff[data-single] { grid-template-columns: minmax(0, 1fr); }
+.track-link { color: inherit; text-decoration: none; }
+.track-link:hover { text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 45%, transparent); text-underline-offset: 3px; }
+.track-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
+/* A track opened from elsewhere is marked for a moment, so the eye finds it. */
+.asset-row[data-focus], .review-card[data-focus], .record-list > li[data-focus] { animation: focus-mark 2.4s var(--ease-out); scroll-margin-top: 1rem; }
+/* Without an end frame the mark fades back into the row's own background. */
+@keyframes focus-mark { 0%, 40% { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); } }
+@media (prefers-reduced-motion: reduce) {
+  .asset-row[data-focus], .review-card[data-focus], .record-list > li[data-focus] { animation: none; background: color-mix(in oklab, var(--primary) 10%, transparent); }
+}

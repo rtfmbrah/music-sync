@@ -9,7 +9,7 @@ use music_sync_app::{
     model::{self, EditEntry, Source},
     ports::Error,
 };
-use music_sync_core::{Kind, playlist::Overlay};
+use music_sync_core::{Kind, Link, playlist::Overlay};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -17,7 +17,7 @@ use super::media::track_cover_url;
 use super::{Web, done, work};
 
 fn source_view(source: &Source) -> Value {
-    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":cover_url(source), "own_cover":source.own_cover, "youtube_cover":youtube_cover(source)})
+    json!({"id":source.id, "kind":source.kind, "url":source.url, "name":source.name.as_deref().or(source.upstream_title.as_deref()), "cover_url":cover_url(source), "own_cover":source.own_cover, "youtube_cover":youtube_cover(source), "manual_only":source.manual_only})
 }
 
 /// Which cover a playlist offers from YouTube: `null` when YouTube has none, else whether it
@@ -101,16 +101,33 @@ pub(super) async fn sources(State(web): State<Web>) -> Response {
 
 #[derive(Deserialize)]
 pub(super) struct SourceInput {
-    kind: Kind,
+    /// Read from the link when left out.
+    #[serde(default)]
+    kind: Option<Kind>,
     url: String,
     name: Option<String>,
+    /// Whether scheduled syncs leave the source out; unchanged when left out.
+    #[serde(default)]
+    manual_only: Option<bool>,
+}
+
+impl SourceInput {
+    fn kind(&self) -> Result<Kind, Error> {
+        self.kind
+            .or_else(|| Link::detect(&self.url).map(|link| link.kind))
+            .ok_or(Error::Invalid)
+    }
 }
 
 pub(super) async fn add_source(State(web): State<Web>, Json(input): Json<SourceInput>) -> Response {
     work(move || {
-        Ok(source_view(
-            &web.app.add_source(input.kind, &input.url, input.name)?,
-        ))
+        let source = web
+            .app
+            .add_source(input.kind()?, &input.url, input.name.clone())?;
+        Ok(source_view(&match input.manual_only {
+            Some(manual_only) => web.app.set_manual_only(source.id, manual_only)?,
+            None => source,
+        }))
     })
     .await
 }
@@ -121,10 +138,13 @@ pub(super) async fn update_source(
     Json(input): Json<SourceInput>,
 ) -> Response {
     work(move || {
-        Ok(source_view(
-            &web.app
-                .update_source(id, input.kind, &input.url, input.name)?,
-        ))
+        let source = web
+            .app
+            .update_source(id, input.kind()?, &input.url, input.name.clone())?;
+        Ok(source_view(&match input.manual_only {
+            Some(manual_only) => web.app.set_manual_only(id, manual_only)?,
+            None => source,
+        }))
     })
     .await
 }
@@ -140,7 +160,7 @@ pub(super) async fn playlist(State(web): State<Web>, Path(id): Path<u64>) -> Res
         let entries = |items: &[music_sync_core::playlist::Entry]| items.iter().map(|entry| {
             let asset = state.assets.get(state.aliases.get(&entry.track_id).unwrap_or(&entry.track_id));
             let title = asset.and_then(|asset| asset.edits.as_ref().and_then(|edit| edit.title.as_ref()).or(Some(&asset.metadata.title))).or_else(|| source.listed_titles.get(&entry.track_id));
-            json!({"id":entry.id,"track_id":entry.track_id,"title":title,"cover_url":asset.and_then(track_cover_url),"missing":missing(&state, &entry.track_id, asset.is_some())})
+            json!({"id":entry.id,"track_id":entry.track_id,"asset":asset.map(|asset| &asset.id),"title":title,"cover_url":asset.and_then(track_cover_url),"missing":missing(&state, &entry.track_id, asset.is_some())})
         }).collect::<Vec<_>>();
         Ok(json!({"upstream":entries(&source.upstream),"effective":entries(&source.effective),"has_overlay":source.overlay != Overlay::default(),"cover_url":cover_url(source),"own_cover":source.own_cover,"youtube_cover":youtube_cover(source),"collage":collage(&state, source),"revision":source.revision.to_string(),"suspect_count":source.suspect_snapshot.as_ref().map(Vec::len),"remote_conflict":source.remote_conflict}))
     }).await

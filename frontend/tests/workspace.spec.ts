@@ -75,13 +75,16 @@ async function mockApi(page: Page, options: { long?: boolean; noCookies?: boolea
 
     if (path === "/api/sources") {
       if (method === "POST") {
-        const source = { ...(request.postDataJSON() as SourceInput), id: 2 }
+        // The service reads the kind from the link.
+        const input = request.postDataJSON() as SourceInput
+        const source: Source = { ...input, kind: input.kind ?? (/youtu\.be|[?&]v=/.test(input.url) ? "track" : "playlist"), id: 2 }
         sources = [...sources, source]
         return route.fulfill({ status: 201, json: source })
       }
       return route.fulfill({ json: sources })
     }
     if (path === "/api/sources/2") {
+      if (method === "PUT") writes.push({ source: 2, ...request.postDataJSON() })
       sources = method === "DELETE" ? sources.filter(source => source.id !== 2)
         : sources.map(source => source.id === 2 ? { ...source, ...request.postDataJSON() } : source)
       return noContent()
@@ -281,8 +284,12 @@ test("manages a source and displays real sync progress", async ({ page }) => {
   await dialog.getByLabel("YouTube URL").fill("https://example.test/playlist?list=PLsynthetic")
   await dialog.getByRole("button", { name: "Add source" }).click()
   await expect(dialog.getByText("Enter a valid YouTube HTTPS URL.")).toBeVisible()
-  await dialog.getByRole("button", { name: "Single track" }).click()
+  // The link says what kind of source it is.
+  await dialog.getByLabel("YouTube URL").fill("https://music.youtube.com/playlist?list=PLsynthetic2")
+  await expect(dialog.getByText("A playlist", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0)
   await dialog.getByLabel("YouTube URL").fill("https://youtu.be/CCCCCCC0003")
+  await expect(dialog.getByText("A single track", { exact: true })).toBeVisible()
   await dialog.getByLabel("Name (optional)").fill("Night Version")
   await dialog.getByRole("button", { name: "Add source" }).click()
   await expect(page.getByText("Night Version", { exact: true })).toBeVisible()
@@ -290,10 +297,14 @@ test("manages a source and displays real sync progress", async ({ page }) => {
   // A source is edited on its own page.
   await page.getByRole("link", { name: "Night Version", exact: true }).click()
   await expect(page.getByRole("button", { name: /^Tracks/ })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Single track" })).toHaveAttribute("data-state", "on")
+  await expect(page.getByText("A single track", { exact: true })).toBeVisible()
+  const scheduled = page.getByRole("checkbox", { name: "Include in automatic sync" })
+  await expect(scheduled).toBeChecked()
   await page.getByLabel("Name (optional)").fill("Night Mix")
+  await scheduled.uncheck()
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByRole("heading", { name: "Night Mix" })).toBeVisible()
+  expect(writes).toContainEqual({ source: 2, url: "https://youtu.be/CCCCCCC0003", name: "Night Mix", manual_only: true })
   await page.getByRole("link", { name: "Sources" }).first().click()
   await page.getByRole("button", { name: "Sync Night Mix" }).click()
   await page.getByRole("link", { name: "View activity" }).click()
@@ -458,11 +469,12 @@ test("shows track and album covers, with a glyph where a track has none", async 
 
   await page.goto("/#/sources/1")
   await openTracks(page)
-  const original = page.getByRole("region", { name: "YouTube original" }).locator(".track-row")
-  await expect(original.nth(0).locator(".cover-art img")).toHaveAttribute("src", coverUrl)
-  await expect(original.nth(1).locator(".cover-art img")).toHaveCount(0)
-  await expect(original.nth(1).locator(".cover-art svg")).toBeVisible()
-  await expect(page.getByTestId("effective-tracks").locator(".track-row").first().locator(".cover-art img")).toHaveAttribute("src", coverUrl)
+  // A playlist that matches YouTube shows as one list.
+  await expect(page.getByRole("region", { name: "YouTube original" })).toHaveCount(0)
+  const rows = page.getByTestId("effective-tracks").locator(".track-row")
+  await expect(rows.nth(0).locator(".cover-art img")).toHaveAttribute("src", coverUrl)
+  await expect(rows.nth(1).locator(".cover-art img")).toHaveCount(0)
+  await expect(rows.nth(1).locator(".cover-art svg")).toBeVisible()
 })
 
 test("shows four track covers until the owner chooses an image or the YouTube cover", async ({ page }) => {
@@ -1235,8 +1247,9 @@ test("opens imported playlists without offering a YouTube URL edit", async ({ pa
   await expect(page.getByLabel("YouTube URL")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Remove source" })).toBeVisible()
   await openTracks(page)
-  await expect(page.getByRole("heading", { name: "Imported playlist" })).toBeVisible()
+  // Unchanged, it shows as one list.
   await expect(page.getByText("Matches the imported playlist")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Imported playlist" })).toHaveCount(0)
 })
 
 test("shows the result of an action in a bubble over the content without moving the page", async ({ page }) => {
@@ -1386,4 +1399,68 @@ test("folds a review section away and keeps it folded", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^To decide/ })).toHaveAttribute("aria-expanded", "false")
   await page.getByRole("button", { name: /^To decide/ }).press("Enter")
   await expect(card).toBeVisible()
+})
+
+test("shows a playlist that matches YouTube as one list until it is edited", async ({ page }) => {
+  await mockApi(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/#/sources/1")
+  await openTracks(page, false)
+  await expect(page.getByRole("region", { name: "YouTube original" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Shared playlist" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Show \d+ unchanged/ })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Shared playlist" }).locator(".track-row")).toHaveCount(2)
+  // Once edited, the original shows beside it with every row.
+  await page.getByTestId("effective-tracks").getByRole("button", { name: "Move Evening Edit up" }).click()
+  await expect(page.getByRole("region", { name: "YouTube original" }).locator(".track-row")).toHaveCount(2)
+  await expect(page.getByRole("heading", { name: "Shared playlist" })).toBeVisible()
+})
+
+test("opens a downloaded track in the library and a missing one in Review", async ({ page }) => {
+  await mockApi(page, { groupedCandidates: true })
+  const entries = [
+    { id: "source-a", track_id: "AAAAAAA0001", title: "Morning Cut", asset: "AAAAAAA0001" },
+    { id: "source-e", track_id: "EEEEEEE0005", title: "Lost Take", missing: "unavailable" },
+  ]
+  await page.route("**/api/sources/1/playlist", route => route.fulfill({ json: { upstream: entries, effective: entries, has_overlay: false, revision: "before" } }))
+  await page.goto("/#/sources/1")
+  await openTracks(page)
+  const shared = page.getByTestId("effective-tracks")
+  await shared.getByRole("link", { name: "Morning Cut" }).click()
+  await expect(page).toHaveURL(/#\/library$/)
+  await expect(page.locator(".asset-row[data-focus]")).toContainText("Morning Cut")
+
+  await page.goBack()
+  await page.getByTestId("effective-tracks").waitFor()
+  await page.getByTestId("effective-tracks").getByRole("link", { name: "Lost Take" }).click()
+  await expect(page).toHaveURL(/#\/review$/)
+  // The track comes first, in a section that opens for it.
+  const first = page.locator(".review-card").first()
+  await expect(first).toHaveAttribute("data-focus", "true")
+  await expect(first).toContainText("Unrelated Version")
+})
+
+test("pauses, resumes and stops a running sync from Activity", async ({ page }) => {
+  await mockApi(page)
+  const actions: string[] = []
+  let job = { id: 8, kind: "sync", status: "running", phase: "sync", message: "Abendmix: track 3 of 40", current: 0, total: 1,
+    started_at: "2026-12-10T09:00:00Z", requested: null as string | null }
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }))
+  await page.route("**/api/jobs/8", route => {
+    const { action } = route.request().postDataJSON() as { action: string }
+    actions.push(action)
+    job = action === "resume" ? { ...job, status: "running", requested: null } : { ...job, requested: action }
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto("/#/jobs")
+  await page.getByRole("button", { name: /^Pause / }).click()
+  await expect(page.getByText("Pauses after the current track")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Pause / })).toBeDisabled()
+  job = { ...job, status: "paused" }
+  await page.reload()
+  await page.getByRole("button", { name: /^Resume / }).click()
+  await expect(page.getByRole("button", { name: /^Pause / })).toBeEnabled()
+  await page.getByRole("button", { name: /^Stop / }).click()
+  await expect(page.getByText("Stops after the current track")).toBeVisible()
+  expect(actions).toEqual(["pause", "resume", "stop"])
 })

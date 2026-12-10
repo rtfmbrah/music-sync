@@ -10,6 +10,7 @@
 )]
 
 mod activity;
+mod control;
 mod covers;
 mod enrichment;
 mod pacing;

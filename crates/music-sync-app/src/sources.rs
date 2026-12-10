@@ -45,6 +45,7 @@ impl App {
                 accept_suspect: false,
                 revision: 0,
                 remote_conflict: false,
+                manual_only: false,
             };
             state.sources.insert(id, source.clone());
             Ok(source)
@@ -78,6 +79,16 @@ impl App {
             }
             source.url = link.url();
             source.name = checked_name(name)?;
+            Ok(source.clone())
+        })
+    }
+
+    /// Leaves source `id` out of scheduled syncs, or takes it back in. The owner can still
+    /// sync it by hand, alone or with all sources.
+    pub fn set_manual_only(&self, id: u64, manual_only: bool) -> Result<Source> {
+        self.change(|state| {
+            let source = state.sources.get_mut(&id).ok_or(Error::NotFound)?;
+            source.manual_only = manual_only;
             Ok(source.clone())
         })
     }

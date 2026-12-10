@@ -71,10 +71,9 @@ function keptInOrder(toOriginal: number[]) {
   return kept
 }
 
-/** Lines up the original and the edited playlist. Unchanged runs fold to their edges; with no
- * change at all the whole list folds to one row. Rows the owner opened stay open while the
- * changes around them move. */
-export function compare<T extends PlaylistEntry>(original: PlaylistEntry[], edited: T[], opened: ReadonlySet<string>): Comparison<T> {
+/** Lines up the original and the edited playlist. Unless `folds` is off, unchanged runs fold to
+ * their edges, and rows the owner opened stay open while the changes around them move. */
+export function compare<T extends PlaylistEntry>(original: PlaylistEntry[], edited: T[], opened: ReadonlySet<string>, folds = true): Comparison<T> {
   const toOriginal = pair(original, edited)
   const kept = keptInOrder(toOriginal)
   const toEdited = new Array<number>(original.length).fill(-1)
@@ -107,7 +106,7 @@ export function compare<T extends PlaylistEntry>(original: PlaylistEntry[], edit
   }
 
   const changed = rows.some(row => row.left?.change !== "same")
-  const folded = fold(rows, opened)
+  const folded = folds ? fold(rows, opened) : rows
   const leftRow = new Map<number, number>()
   const rightRow = new Map<number, number>()
   folded.forEach((row, index) => {

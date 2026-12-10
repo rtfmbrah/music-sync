@@ -33,7 +33,16 @@ impl App {
         let Some((source_id, resuming)) = self.claim_run(&mut state, source_id, scheduled)? else {
             return Ok(None);
         };
-        let ids = run_order(&mut state, source_id, resuming)?;
+        let mut ids = run_order(&mut state, source_id, resuming)?;
+        // The schedule leaves out the sources the owner syncs by hand.
+        if scheduled && source_id.is_none() {
+            ids.retain(|id| {
+                state
+                    .sources
+                    .get(id)
+                    .is_none_or(|source| !source.manual_only)
+            });
+        }
         // Keep the claim until the job finishes, so an interrupted run can be
         // recovered even if the process stops immediately after a pacing save.
         if !state
@@ -55,19 +64,35 @@ impl App {
             ids.len(),
         )?;
         started(job.id);
-        let failures = self.sync_sources(&mut state, &mut job, source_id, ids)?;
+        match self.sync_steps(&mut state, &mut job, source_id, ids) {
+            Ok(failures) => self.finish_sync(&mut state, &mut job, source_id, &failures),
+            Err(Error::Stopped) => stop_sync(&mut state, &mut job, source_id),
+            Err(error) => return Err(error),
+        }
+        state.job_control = None;
+        self.record(&mut state, &job)?;
+        Ok(Some(job))
+    }
+
+    /// The sources, then the library steps unless a source paused the sync.
+    fn sync_steps(
+        &self,
+        state: &mut State,
+        job: &mut Job,
+        source_id: Option<u64>,
+        ids: Vec<u64>,
+    ) -> Result<Vec<(u64, Error)>> {
+        let failures = self.sync_sources(state, job, source_id, ids)?;
         if failures
             .last()
             .is_none_or(|(_, error)| !error.pauses_sync())
         {
-            self.complete_releases(&mut state, &mut job)?;
-            self.add_artwork(&mut state, &mut job)?;
-            self.add_lyrics(&mut state, &mut job)?;
-            self.add_loudness(&mut state, &mut job)?;
+            self.complete_releases(state, job)?;
+            self.add_artwork(state, job)?;
+            self.add_lyrics(state, job)?;
+            self.add_loudness(state, job)?;
         }
-        self.finish_sync(&mut state, &mut job, source_id, &failures);
-        self.progress(&mut state, &job)?;
-        Ok(Some(job))
+        Ok(failures)
     }
 
     /// Decides whether a run goes ahead. A scheduled run goes ahead when an interrupted run
@@ -133,6 +158,9 @@ impl App {
             }
             // Tracks downloaded so far reach the playlist file even when the source stopped early.
             self.refresh_playlist_files(state);
+            if matches!(outcome, Err(Error::Stopped)) {
+                return Err(Error::Stopped);
+            }
             let added = state.assets.len().saturating_sub(tracks_before);
             report_source(state, job, id, outcome, added);
             if let Err(error) = outcome {
@@ -166,6 +194,7 @@ impl App {
     }
 
     /// Sets the job's final status and message, and schedules the continuation of a paused run.
+    /// A stopped run is finished by [`stop_sync`] instead.
     fn finish_sync(
         &self,
         state: &mut State,
@@ -409,6 +438,19 @@ pub(crate) fn track_note(
 }
 
 /// The sources of a run, starting where an interrupted round stopped.
+/// Ends a job the owner stopped. It does not continue on its own; a later run of all sources
+/// starts with those this round has not finished.
+fn stop_sync(state: &mut State, job: &mut Job, source_id: Option<u64>) {
+    job.end_step("waiting", "Stopped");
+    job.phase = "finished".into();
+    job.status = "stopped".into();
+    job.message = "Stopped".into();
+    job.completed_at = Some(stamp());
+    state
+        .continuations
+        .retain(|pending| pending.source_id != source_id);
+}
+
 fn run_order(state: &mut State, source_id: Option<u64>, resuming: bool) -> Result<Vec<u64>> {
     let mut ids: Vec<u64> = match source_id {
         Some(id) if state.sources.contains_key(&id) => vec![id],

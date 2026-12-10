@@ -12,12 +12,14 @@ export interface Source {
   youtube_cover?: boolean | null
   /** Without a cover, those of the first tracks that have one, for a collage. */
   collage?: string[]
-  /** Entries of the shared playlist, and how many of them are not in the library yet. */
+  /** Left out of scheduled syncs. */
+  manual_only?: boolean
+    /** Entries of the shared playlist, and how many of them are not in the library yet. */
   tracks?: number
   missing?: number
 }
 
-export type SourceInput = Pick<Source, "kind" | "url" | "name">
+export type SourceInput = Pick<Source, "url" | "name"> & { kind?: Source["kind"]; manual_only?: boolean }
 
 export const metadataFields = ["title", "artist", "album", "genre", "lyrics"] as const
 export type MetadataField = (typeof metadataFields)[number]
@@ -66,6 +68,8 @@ export interface PlaylistEntry {
   cover_url?: string | null
   /** Why the track is not in the library: YouTube reports it unavailable, or no sync loaded it yet. */
   missing?: "unavailable" | "pending" | null
+  /** The library track the entry plays, when it is in the library. */
+  asset?: string | null
 }
 
 export interface Playlist {
@@ -95,6 +99,8 @@ export interface Job {
   started_at?: string | number | null
   completed_at?: string | number | null
   steps?: JobStep[]
+  /** A pause or stop the owner asked for that the job has not reached yet. */
+  requested?: "pause" | "stop" | null
 }
 
 /** One step of a job: a source it synced, or a library step after the sources. */
@@ -246,6 +252,7 @@ export const api = {
     ? request<Source>("/sources", "POST", source)
     : request<Source | void>(`/sources/${id}`, "PUT", source),
   removeSource: (id: number) => request<void>(`/sources/${id}`, "DELETE"),
+  controlJob: (id: number, action: "pause" | "resume" | "stop") => request<void>(`/jobs/${id}`, "POST", { action }),
   setSourceCover: (id: number, file: File) => uploadCover(`/sources/${id}/cover`, file),
   resetSourceCover: (id: number) => request<void>(`/sources/${id}/cover`, "DELETE"),
   useYoutubeCover: (id: number) => request<void>(`/sources/${id}/cover/youtube`, "PUT"),

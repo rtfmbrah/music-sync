@@ -292,6 +292,32 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
         );
     }
 
+    // A new source takes its kind from the link, and a job that does not run takes no request.
+    let detected = call(
+        "POST",
+        "/api/sources",
+        r#"{"url":"https://music.youtube.com/playlist?list=PLdetected","manual_only":true}"#,
+    );
+    assert!(detected.starts_with("HTTP/1.1 200"), "{detected}");
+    assert!(
+        detected.contains(r#""kind":"playlist""#) && detected.contains(r#""manual_only":true"#)
+    );
+    for (method, path, body, status) in [
+        (
+            "POST",
+            "/api/sources",
+            r#"{"url":"https://example.test/watch?v=0123456789A"}"#,
+            "400",
+        ),
+        ("POST", "/api/jobs/999", r#"{"action":"stop"}"#, "404"),
+    ] {
+        let response = call(method, path, body);
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status}")),
+            "{method} {path}: {response}"
+        );
+    }
+
     // Cookies uploaded through the UI are stored privately and never echoed.
     let marker = "fixture_web_cookie_value_do_not_echo";
     let rejected = call(

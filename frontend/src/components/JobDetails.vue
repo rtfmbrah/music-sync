@@ -13,9 +13,10 @@ const progress = computed(() => {
   const { current, total } = props.job
   return active.value && current != null && total != null && total > 0 ? Math.max(0, Math.min(100, 100 * current / total)) : undefined
 })
-const state = computed(() => active.value ? "active" : isProblem(props.job) ? "problem"
-  : ["cooldown", "skipped"].includes(props.job.status) ? "waiting" : "done")
-const statusText = computed(() => active.value && props.job.phase && props.job.phase !== props.job.status
+const paused = computed(() => props.job.status === "paused")
+const state = computed(() => paused.value ? "waiting" : active.value ? "active" : isProblem(props.job) ? "problem"
+  : ["cooldown", "skipped", "stopped"].includes(props.job.status) ? "waiting" : "done")
+const statusText = computed(() => active.value && !paused.value && props.job.phase && props.job.phase !== props.job.status
   ? phaseLabel(props.job.phase) : jobLabel(props.job.status))
 const time = computed(() => props.job.completed_at ?? props.job.started_at)
 </script>

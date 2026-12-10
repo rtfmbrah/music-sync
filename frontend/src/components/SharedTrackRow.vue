@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, GripVertical, X } from "@lucide/vue"
 import TrackRow from "@/components/TrackRow.vue"
 import { Button } from "@/components/ui/button"
 import type { PlaylistEntry } from "@/lib/api"
-import { missingLabel } from "@/lib/format"
+import { entryLink, missingLabel } from "@/lib/format"
 import { m } from "@/lib/i18n"
 import type { Change } from "@/lib/playlistDiff"
 
@@ -30,7 +30,7 @@ function grab(event: PointerEvent) {
 </script>
 
 <template>
-  <TrackRow :position="index + 1" :title="title" :cover="cover" :data-change="change" :data-link="change === 'moved' ? entry.id : undefined"
+  <TrackRow :position="index + 1" :title="title" :cover="cover" :to="entryLink(entry)" :data-change="change" :data-link="change === 'moved' ? entry.id : undefined"
     :data-active="active || undefined" :data-dragging="dragging || undefined" :data-before="before" :data-after="before + 1">
     <template #index>
       <span class="track-grip" :data-disabled="disabled || undefined" @pointerdown="grab">

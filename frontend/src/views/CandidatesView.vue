@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
 import { Check } from "@lucide/vue"
-import { computed, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onMounted, ref, watch } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
 import LoadingState from "@/components/LoadingState.vue"
@@ -22,6 +23,12 @@ const busy = ref(false)
 /** The track whose search is running, so only its button says so. */
 const searching = ref<string | null>(null)
 const loadError = ref("")
+// A track opened from a playlist comes first in its section, which opens for it.
+const route = useRoute()
+const focus = typeof route.query.track === "string" ? route.query.track : undefined
+if (focus) void useRouter().replace({ query: {} })
+const first = (list: ReviewGroup[]) => focus ? [...list].sort((a, b) => Number(b.track_id === focus) - Number(a.track_id === focus)) : list
+const holds = (list: ReviewGroup[]) => !!focus && list.some(group => group.track_id === focus)
 
 async function load() {
   try {
@@ -33,14 +40,18 @@ async function load() {
     loaded.value = true
   }
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  document.querySelector("[data-focus]")?.scrollIntoView({ block: "start" })
+})
 // A sync can add suggestions while the page is open.
 watch(candidates, load)
 
 // Suggestions to decide on come first as cards; a track stays missing until one is chosen.
-const toDecide = computed(() => groups.value.filter(group => pending(group).length))
-const noMatch = computed(() => groups.value.filter(group => !pending(group).length && !approvedOf(group)))
-const replaced = computed(() => groups.value.filter(group => approvedOf(group)))
+const toDecide = computed(() => first(groups.value.filter(group => pending(group).length)))
+const noMatch = computed(() => first(groups.value.filter(group => !pending(group).length && !approvedOf(group))))
+const replaced = computed(() => first(groups.value.filter(group => approvedOf(group))))
 const summary = computed(() => groups.value.length ? m.reviewSummary(toDecide.value.length, noMatch.value.length, replaced.value.length) : "")
 const playlists = (group: ReviewGroup) => playlistsOf(group, sources.value)
 /** The replacement's cover from the library, once it was downloaded. */
@@ -88,9 +99,9 @@ async function replacedBy(message: string) {
   <LoadingState v-if="!loaded" :count="4" :label="m.reviewLoading" />
   <EmptyState v-else-if="!groups.length && !error && !loadError" :title="m.noSuggestions" />
 
-  <CollapsibleSection v-if="toDecide.length" :title="m.toDecide" :count="toDecide.length" storage-key="review-decide">
+  <CollapsibleSection v-if="toDecide.length" :title="m.toDecide" :count="toDecide.length" storage-key="review-decide" :reveal="holds(toDecide)">
     <ul class="review-cards">
-      <li v-for="group in toDecide" :key="group.track_id" class="review-card">
+      <li v-for="group in toDecide" :key="group.track_id" class="review-card" :data-focus="group.track_id === focus || undefined">
         <div class="review-original">
           <CoverArt kind="track" size="row" />
           <div class="record-main">
@@ -125,18 +136,18 @@ async function replacedBy(message: string) {
     </ul>
   </CollapsibleSection>
 
-  <CollapsibleSection v-if="noMatch.length" :title="m.noMatchSection" :count="noMatch.length" storage-key="review-missing">
+  <CollapsibleSection v-if="noMatch.length" :title="m.noMatchSection" :count="noMatch.length" storage-key="review-missing" :reveal="holds(noMatch)">
     <ul class="record-list">
-      <li v-for="group in noMatch" :key="group.track_id">
+      <li v-for="group in noMatch" :key="group.track_id" :data-focus="group.track_id === focus || undefined">
         <ReviewEntry :group="group" :playlists="playlists(group)" :busy="busy" :searching="searching === group.track_id"
           @use="use" @undo="undo" @search="searchAgain(group)" @replaced="replacedBy" />
       </li>
     </ul>
   </CollapsibleSection>
 
-  <CollapsibleSection v-if="replaced.length" :title="m.replacedSection" :count="replaced.length" storage-key="review-replaced">
+  <CollapsibleSection v-if="replaced.length" :title="m.replacedSection" :count="replaced.length" storage-key="review-replaced" :reveal="holds(replaced)">
     <ul class="record-list">
-      <li v-for="group in replaced" :key="group.track_id">
+      <li v-for="group in replaced" :key="group.track_id" :data-focus="group.track_id === focus || undefined">
         <ReviewEntry :group="group" :playlists="playlists(group)" :cover="coverOf(group)" :busy="busy" :searching="false"
           @use="use" @undo="undo" @replaced="replacedBy" />
       </li>

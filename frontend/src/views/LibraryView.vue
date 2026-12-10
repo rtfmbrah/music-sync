@@ -3,6 +3,7 @@ import { m } from "@/lib/i18n"
 import { ChevronRight, Disc3, FolderTree, Music } from "@lucide/vue"
 import { refDebounced, useStorage } from "@vueuse/core"
 import { computed, ref, shallowRef } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import FolderItems from "@/components/FolderItems.vue"
 import LazyDetails from "@/components/LazyDetails.vue"
 import LibraryItem from "@/components/LibraryItem.vue"
@@ -32,6 +33,13 @@ const query = shallowRef("")
 // Filtering waits for a pause in typing, so each key press stays instant.
 const term = refDebounced(query, 150)
 const editing = ref<Asset>()
+// A track opened from a playlist shows in the track list, at the top, whatever was searched.
+const route = useRoute()
+const focus = typeof route.query.track === "string" ? route.query.track : undefined
+if (focus) {
+  view.value = "tracks"
+  void useRouter().replace({ query: {} })
+}
 const editOpen = shallowRef(false)
 
 const index = computed(() => searchIndex(status.value?.assets ?? []))
@@ -89,7 +97,7 @@ function edit(asset: Asset) {
   <template v-else-if="status">
     <EmptyState v-if="!filtered.length && !error" :title="status.assets.length ? m.noMatches : m.emptyLibrary"
       :description="status.assets.length ? m.tryAnotherSearch : undefined" />
-    <LibraryTracks v-else-if="view === 'tracks'" :assets="filtered" :sort="sort" @edit="edit" />
+    <LibraryTracks v-else-if="view === 'tracks'" :assets="filtered" :sort="sort" :focus="focus" @edit="edit" />
     <div v-else-if="view === 'albums'" class="album-list">
       <LazyDetails v-for="album in shownAlbums" :key="album.name" class="album" :open="albums.length === 1">
         <template #summary>

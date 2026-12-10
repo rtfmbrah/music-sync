@@ -76,6 +76,16 @@ impl Link {
         valid.then_some(Self { kind, id })
     }
 
+    /// Reads a link without being told its kind. A playlist page is a playlist, a link that
+    /// names a video is a track, even when it also names the list it was played from, and a
+    /// watch link with a list alone is a playlist.
+    pub fn detect(input: &str) -> Option<Self> {
+        if Url::parse(input).is_ok_and(|url| url.path() == "/playlist") {
+            return Self::parse(Kind::Playlist, input);
+        }
+        Self::parse(Kind::Track, input).or_else(|| Self::parse(Kind::Playlist, input))
+    }
+
     pub fn url(&self) -> String {
         match self.kind {
             Kind::Playlist => format!("https://music.youtube.com/playlist?list={}", self.id),
@@ -167,5 +177,33 @@ mod tests {
         );
         assert!(Link::parse(Kind::Track, "https://u@youtu.be/0123456789A").is_none());
         assert!(Link::parse(Kind::Playlist, "file:///playlist?list=PLx").is_none());
+    }
+
+    #[test]
+    fn a_link_tells_a_playlist_from_a_track() {
+        let kind = |url: &str| Link::detect(url).map(|link| link.kind);
+        assert_eq!(
+            kind("https://music.youtube.com/playlist?list=PLabc"),
+            Some(Kind::Playlist)
+        );
+        assert_eq!(kind("https://youtu.be/0123456789A?si=x"), Some(Kind::Track));
+        assert_eq!(
+            kind("https://www.youtube.com/shorts/0123456789A"),
+            Some(Kind::Track)
+        );
+        // A track played from a list is the track.
+        assert_eq!(
+            kind("https://music.youtube.com/watch?v=0123456789A&list=PLabc"),
+            Some(Kind::Track)
+        );
+        assert_eq!(
+            kind("https://www.youtube.com/watch?list=PLabc"),
+            Some(Kind::Playlist)
+        );
+        assert_eq!(
+            kind("https://music.youtube.com/playlist?v=0123456789A"),
+            None
+        );
+        assert_eq!(kind("https://example.test/watch?v=0123456789A"), None);
     }
 }

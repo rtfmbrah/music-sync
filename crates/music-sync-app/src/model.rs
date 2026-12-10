@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct State {
+    /// What the owner asked the running sync to do; it obeys at its next progress report.
+    #[serde(default)]
+    pub job_control: Option<JobControl>,
     pub sources: BTreeMap<u64, Source>,
     pub assets: BTreeMap<String, Asset>,
     pub aliases: BTreeMap<String, String>,
@@ -65,6 +68,24 @@ impl UnavailableTrack {
             _ => 7 * 24 * 3600,
         }
     }
+}
+
+/// A request for a running sync job.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum JobAction {
+    /// Wait at the next track until resumed or stopped.
+    Pause,
+    /// Go on after a pause.
+    Resume,
+    /// End the job at the next track; it does not continue on its own.
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct JobControl {
+    pub job_id: u64,
+    pub action: JobAction,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -136,6 +157,9 @@ pub struct Source {
     pub revision: u64,
     #[serde(default)]
     pub remote_conflict: bool,
+    /// Left out of scheduled syncs; synced only when the owner asks.
+    #[serde(default)]
+    pub manual_only: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -11,8 +11,9 @@ import { glideTo } from "@/lib/scroll"
 /**
  * Every track in one list, sorted by a field and grouped by its first letter. Only the rows on
  * screen are in the page, so a library of thousands of tracks scrolls and filters quickly.
+ * A `focus` track opens at the top of the screen, under its letter, and is marked.
  */
-const props = defineProps<{ assets: Asset[]; sort: TrackSort }>()
+const props = defineProps<{ assets: Asset[]; sort: TrackSort; focus?: string }>()
 defineEmits<{ edit: [asset: Asset] }>()
 
 const rows = computed(() => trackRows(props.assets, props.sort))
@@ -79,6 +80,18 @@ function jump(index: number) {
   else virtualizer.value.scrollToIndex(index, { align: "start" })
 }
 
+// The list scrolls to the focus track once, as soon as its row is known.
+let focused = false
+watch([rows, () => props.focus], async () => {
+  const index = rows.value.findIndex(row => row.kind === "track" && row.asset.id === props.focus)
+  if (focused || index < 0) return
+  focused = true
+  await nextTick()
+  measure()
+  const target = virtualizer.value.getOffsetForIndex(index, "start")
+  window.scrollTo({ top: Math.max(0, (target?.[0] ?? 0) - letterHeight) })
+}, { immediate: true })
+
 onMounted(measure)
 useEventListener(window, "resize", measure)
 watch(rows, async () => { await nextTick(); measure() })
@@ -93,6 +106,7 @@ watch(rows, async () => { await nextTick(); measure() })
           <h3>{{ row.letter }}</h3>
         </li>
         <LibraryItem v-else class="track-list-row" :style="place(item)" :asset="row.asset" :queue="queue" show-album
+          :data-focus="row.asset.id === focus || undefined"
           @edit="$emit('edit', $event)" />
       </template>
     </ul>
