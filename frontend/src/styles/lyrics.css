@@ -1,0 +1,47 @@
+/* Lyrics get their own panel: beside the page on a desktop, the whole screen on a phone. */
+.lyrics-sheet { position: fixed; z-index: 50; inset: 0 0 0 auto; width: min(34rem, 100vw); display: flex; flex-direction: column; background: var(--card); border-inline-start: 1px solid var(--border); outline: none; }
+.lyrics-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: 1rem 1rem .75rem 1.25rem; border-bottom: 1px solid var(--border); }
+.lyrics-head .record-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyrics-tools { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1.25rem .25rem; }
+.lyrics-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem 1.25rem 2rem; }
+.lyric-lines { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
+/* Synced lines: the time in the margin, the line being sung in full colour. */
+.lyric-line { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: .75rem; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; border: 0; border-radius: var(--radius); background: none; color: var(--muted-foreground); font-size: 1.05rem; line-height: 1.5; text-align: start; cursor: pointer; transition: color .15s ease; }
+.lyric-line:hover { background: var(--secondary); color: var(--foreground); }
+.lyric-line:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.lyric-line[aria-current="true"] { color: var(--foreground); font-weight: 600; }
+.lyric-time { color: var(--muted-foreground); font-size: var(--text-meta); font-weight: 400; font-variant-numeric: tabular-nums; }
+.lyric-line[aria-current="true"] .lyric-time { color: var(--primary); }
+/* Plain lyrics read like a lyric sheet: no margin, verses kept apart. */
+p.lyric-line { display: block; width: auto; margin: 0; padding: .125rem 0; color: var(--foreground); cursor: auto; }
+p.lyric-line:hover { background: none; }
+p.lyric-line[data-blank="true"] { height: 1rem; }
+/* A line still without a time in half-synced lyrics keeps the margin of its neighbours. */
+p.lyric-line[data-untimed="true"] { display: grid; width: calc(100% + 1rem); margin-inline: -.5rem; padding: .375rem .5rem; color: var(--muted-foreground); }
+.lyrics-empty { display: grid; justify-items: start; gap: .5rem; padding-top: 1.5rem; }
+.lyrics-empty-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.lyrics-edit { display: flex; flex-direction: column; gap: .5rem; padding-bottom: 1rem; overflow: hidden; }
+.lyrics-editor { flex: 1; min-height: 0; width: 100%; padding: .75rem; resize: none; border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: var(--foreground); font: inherit; font-size: .95rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.lyrics-editor:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.lyrics-foot { display: grid; gap: .5rem; padding: .75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.lyrics-actions, .lyrics-discard { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.lyrics-discard > span, .lyrics-spacer { flex: 1; }
+.lyrics-clock { min-width: 4ch; color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+.lyrics-field { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+/* The panel slides in from the side it sits on; on a phone it rises like a sheet. */
+.lyrics-sheet[data-state="open"] { animation: lyrics-enter var(--duration-base) var(--ease-out); }
+.lyrics-sheet[data-state="closed"] { animation: lyrics-leave var(--duration-fast) var(--ease-out) forwards; }
+@keyframes lyrics-enter { from { opacity: 0; transform: translateX(2rem); } }
+@keyframes lyrics-leave { to { opacity: 0; transform: translateX(2rem); } }
+@keyframes lyrics-rise { from { transform: translateY(100%); } }
+@keyframes lyrics-drop { to { transform: translateY(100%); } }
+@media (max-width: 920px) {
+  .lyrics-sheet { width: 100vw; border: 0; }
+  .lyrics-sheet[data-state="open"] { animation: lyrics-rise var(--duration-enter) var(--ease-out); }
+  .lyrics-sheet[data-state="closed"] { animation: lyrics-drop var(--duration-base) var(--ease-out) forwards; }
+  .lyrics-foot [data-slot="button"] { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-line { transition: none; }
+  .lyrics-sheet[data-state] { animation: none; }
+}

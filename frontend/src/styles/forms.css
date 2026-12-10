@@ -1,0 +1,32 @@
+/* Forms */
+.checkbox-label { display: flex; align-items: center; gap: .625rem; font-weight: 500; }
+.checkbox-label input { accent-color: var(--primary); width: 1.05rem; height: 1.05rem; }
+.form-stack { display: grid; justify-items: start; gap: 1rem; margin-top: 1rem; }
+.form-stack > [data-slot="field-group"], .form-stack .field-wide { width: min(100%, 32rem); }
+.form-stack > [data-slot="field-group"]:has(.folder-picker) { width: min(100%, 44rem); }
+.form-inline { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.form-inline > [data-slot="field"] { width: auto; }
+.form-inline [data-slot="input"].number-input { width: 6rem; }
+.cron-input { max-width: 16rem; font-family: var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.form-inline [data-slot="select-trigger"] { width: 9rem; height: 2.25rem; }
+.busy-hint { margin: .5rem 0 0; color: var(--muted-foreground); font-size: .85rem; }
+.button-with-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.button-with-hint > .busy-hint { margin: 0; }
+
+/* Folder picker: the path stays editable; Browse opens the service's own file system. */
+.folder-picker { display: flex; gap: .5rem; width: 100%; }
+.folder-picker > [data-slot="input"] { flex: 1 1 auto; min-width: 0; }
+.folder-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem; font-size: .85rem; }
+.folder-crumbs button { padding: .125rem .375rem; border-radius: var(--radius-sm); color: var(--muted-foreground); }
+.folder-crumbs button:hover { background: var(--accent); color: var(--foreground); }
+.folder-crumbs button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.folder-crumbs [aria-current] { padding: .125rem .375rem; font-weight: 600; overflow-wrap: anywhere; }
+.folder-crumbs svg { color: var(--muted-foreground); flex: none; }
+.folder-list { height: min(18rem, 45dvh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.folder-list li + li { border-top: 1px solid var(--border); }
+.folder-row { display: flex; align-items: center; gap: .625rem; width: 100%; height: var(--row-track); padding-inline: .75rem; text-align: start; }
+.folder-row:hover { background: var(--hover); }
+.folder-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.folder-row svg { flex: none; color: var(--muted-foreground); }
+.folder-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-list-state { padding: .75rem; color: var(--muted-foreground); }

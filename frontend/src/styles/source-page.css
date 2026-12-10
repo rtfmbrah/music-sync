@@ -1,0 +1,29 @@
+/* A source's page opens with its cover beside what it is: type, link and name. */
+.source-overview { display: grid; grid-template-columns: 13rem minmax(0, 34rem); gap: 1.25rem 2.5rem; align-items: start; margin-bottom: 2.5rem; }
+.source-cover { display: grid; justify-items: start; gap: .625rem; margin: 0; }
+.source-form { display: flex; flex-direction: column; gap: 1.25rem; }
+.source-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.source-form-actions > .source-remove { margin-inline-end: auto; color: var(--destructive); }
+.source-form-actions > .source-remove:hover { background: color-mix(in oklab, var(--destructive) 12%, transparent); color: var(--destructive); }
+.section-state { margin-inline-end: .25rem; color: var(--muted-foreground); font-size: var(--text-meta); }
+
+/* The playlist cover is also the button that changes it; on touch screens its mark stays. */
+.cover-edit { position: relative; flex: none; padding: 0; border: 0; border-radius: var(--radius); background: none; cursor: pointer; }
+.cover-edit:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cover-edit:disabled { cursor: progress; }
+.cover-edit-mark { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: rgb(0 0 0 / .5); color: #fff; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.cover-edit:hover .cover-edit-mark, .cover-edit:focus-visible .cover-edit-mark, .cover-edit[aria-busy="true"] .cover-edit-mark { opacity: 1; }
+.cover-field { display: flex; align-items: center; gap: .875rem; }
+
+@media (max-width: 680px) {
+  .source-overview { grid-template-columns: minmax(0, 1fr); margin-bottom: 2rem; }
+  .source-overview .cover-art[data-size="large"] { width: 10rem; height: 10rem; }
+  .section-actions .narrow-icon[data-slot="button"] { width: 2.25rem; padding: 0; }
+  .section-actions .narrow-icon .narrow-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .section-state { flex-basis: 100%; order: -1; }
+}
+
+@media (hover: none) {
+  .cover-edit-mark { inset: auto -.25rem -.25rem auto; width: 1.75rem; height: 1.75rem; border: 2px solid var(--background); border-radius: 999px; background: var(--foreground); color: var(--background); opacity: 1; }
+  .cover-edit-mark svg { width: .875rem; height: .875rem; }
+}

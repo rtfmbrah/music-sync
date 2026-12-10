@@ -1,6 +1,6 @@
 import { nextTick, type Directive } from "vue"
 
-// The page's motion: the one curve and the disclosure duration of style.css.
+// The page's motion: the one curve and the disclosure duration of styles/theme.css.
 const easing = "cubic-bezier(.22, 1, .36, 1)"
 const duration = 240
 

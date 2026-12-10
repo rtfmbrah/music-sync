@@ -1,0 +1,55 @@
+/* Library */
+.library-tools { display: flex; gap: 1rem; justify-content: space-between; flex-wrap: wrap; margin-bottom: 1rem; }
+.library-search { flex: 1 1 15rem; max-width: 28rem; }
+/* Rows off screen skip layout and paint until they scroll near. */
+.album:not([open]), .folder-node:not([open]) { content-visibility: auto; contain-intrinsic-size: auto 3rem; }
+.album summary, .folder-node summary { display: flex; gap: .625rem; align-items: center; min-height: 3rem; padding: .5rem .875rem; list-style: none; }
+.album summary::-webkit-details-marker, .folder-node summary::-webkit-details-marker { display: none; }
+.album summary:hover, .folder-node summary:hover { background: var(--hover); }
+.album summary strong { flex: 1; font-weight: 550; }
+.album summary span { color: var(--muted-foreground); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+.folder-chevron { flex: none; color: var(--muted-foreground); transition: transform var(--duration-base) var(--ease-out); }
+.album[open] > summary .folder-chevron, .folder-node[open] > summary .folder-chevron { transform: rotate(90deg); }
+.album > ul, .folder-node > ul { border-top: 1px solid var(--border); padding-inline-start: clamp(.5rem, 2vw, 1.5rem); }
+.folder-node span { overflow-wrap: anywhere; }
+.library-tools-end { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.library-sort { display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: var(--text-meta); }
+.library-sort [data-slot="select-trigger"] { min-width: 6.5rem; color: var(--foreground); }
+
+/* Tracks: one list, grouped by first letter. Rows sit at fixed heights so only the ones on
+   screen are in the page; the current letter sticks to the top while its tracks pass. */
+.track-browser { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.library-tracks { position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.library-tracks > li { position: absolute; inset: 0 0 auto; }
+.library-tracks > .track-letter[data-sticky] { position: sticky; top: 0; z-index: 1; }
+.track-letter { display: flex; align-items: flex-end; padding: 0 .875rem .375rem; background: var(--card); border-block: 1px solid var(--border); }
+.track-letter[data-first] { border-top-color: transparent; border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+.track-letter h3 { font-size: var(--text-meta); font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.track-list-row { background: var(--card); }
+.track-letter + .track-list-row { border-top: 0; }
+.track-list-row .record-title, .track-list-row .record-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.asset-album { flex: 0 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter-index { position: sticky; top: 1rem; display: flex; flex-direction: column; }
+.letter-index button { width: 1.75rem; height: 1.375rem; border-radius: calc(var(--radius) - 3px); color: var(--muted-foreground); font-size: .72rem; font-weight: 600; }
+.letter-index button:hover { color: var(--foreground); background: var(--hover); }
+.letter-index button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+
+/* Library rows: the cover doubles as the play button. */
+.cover-play { position: relative; flex: none; border-radius: calc(var(--radius) - 2px); }
+.cover-play-icon { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: rgb(0 0 0 / .55); color: #fff; opacity: 0; }
+.cover-play:hover .cover-play-icon, .cover-play:focus-visible .cover-play-icon, .cover-play[aria-pressed="true"] .cover-play-icon { opacity: 1; }
+.asset-row[data-current] .record-title { color: var(--primary); }
+
+@media (max-width: 920px) {
+  .track-browser { grid-template-columns: minmax(0, 1fr); }
+  .letter-index { display: none; }
+}
+
+@media (max-width: 680px) {
+  .asset-album { display: none; }
+}
+
+@media (max-width: 360px) {
+  /* The view switch keeps its icons; each item keeps its name for screen readers. */
+  .library-tools .view-label { display: none; }
+}

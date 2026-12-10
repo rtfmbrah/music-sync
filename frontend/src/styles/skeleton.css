@@ -1,0 +1,20 @@
+/* Loading: grey shapes of the content to come. They fade in after a moment, so a fast load
+   shows the content straight away instead of a flash of grey. */
+.skeleton { border-radius: calc(var(--radius) - 2px); background: color-mix(in oklab, var(--foreground) 9%, transparent); animation: skeleton-in .2s ease-out .15s both, skeleton-pulse 1.6s ease-in-out .35s infinite; }
+@keyframes skeleton-in { from { opacity: 0; } }
+@keyframes skeleton-pulse { 50% { opacity: .55; } }
+.skeleton-line { height: .75rem; }
+.skeleton-meta { height: .625rem; }
+.skeleton-thumb { flex: none; width: 2.5rem; height: 2.5rem; }
+.skeleton-header { flex: none; width: 4.5rem; height: 4.5rem; border-radius: var(--radius); }
+.loading-state .playlist-identity .record-main { gap: .625rem; }
+.skeleton-cover { aspect-ratio: 1; width: 100%; border-radius: var(--radius); }
+.skeleton-row { display: flex; gap: .75rem; align-items: center; min-height: var(--row-record); padding: .5rem .875rem; }
+.skeleton-row + .skeleton-row { border-top: 1px solid var(--border); }
+.skeleton-row .record-main { gap: .5rem; }
+.record-list[data-kind="tracks"] .skeleton-row { min-height: var(--row-track); padding-block: 0; }
+.record-list[data-kind="tracks"] .skeleton-thumb { width: 1.75rem; height: 1.75rem; }
+.loading-state .source-tile { gap: .625rem; }
+.source-summary > .skeleton { display: inline-block; width: 13rem; height: .75rem; vertical-align: middle; }
+.skeleton-lines { display: grid; gap: .875rem; padding-block: .75rem; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

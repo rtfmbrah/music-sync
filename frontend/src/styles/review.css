@@ -1,0 +1,46 @@
+/* Review */
+/* Review: a card per missing track, then replaced tracks as disclosures like Activity's. */
+.review-cards { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.review-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.review-original { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: .875rem; }
+.review-original > .record-main { flex: 1 1 10rem; }
+.review-original .record-title { font-size: 1rem; }
+.review-original > .review-link { align-self: flex-start; margin-top: .125rem; }
+.review-options { margin: 0; padding: 0 0 .375rem; list-style: none; }
+/* One line per suggestion at every width: the text shortens, the actions stay on the right. */
+.review-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem 1rem; padding: .5rem .875rem .5rem 4.125rem; }
+.review-option .record-title, .review-option .record-meta, .review-card .record-title, .review-entry > summary .record-title, .review-entry > summary .record-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-option .record-title { font-weight: 550; }
+.review-option[data-status="dismissed"] .record-title { color: var(--muted-foreground); font-weight: 500; }
+.review-match { display: inline-flex; align-items: center; gap: .25rem; color: var(--success); font-size: var(--text-meta); }
+.review-actions { justify-content: flex-end; gap: 1rem; }
+.review-link { font-size: var(--text-meta); white-space: nowrap; }
+.review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .375rem .875rem; border-top: 1px solid var(--border); }
+.review-foot-end { margin-inline-start: auto; }
+.review-replace { flex: 1 1 100%; display: grid; gap: .375rem; padding-block: .375rem; }
+.review-replace-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: .5rem; }
+.review-replace-row-two { grid-template-columns: minmax(0, 1fr) max-content; }
+.review-replace-label { font-size: var(--text-meta); font-weight: 600; }
+.review-replace-modes { justify-self: start; margin-block-end: .25rem; }
+.review-replace-results { display: grid; }
+.review-replace-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-height: var(--row-record); padding-block: .25rem; }
+.review-replace-results li:hover { background: var(--hover); }
+.review-replace-note { margin: 0; color: var(--muted-foreground); font-size: var(--text-meta); }
+.review-entry > summary { display: flex; align-items: center; gap: .625rem; min-height: var(--row-record); padding: .5rem .875rem .5rem .75rem; list-style: none; }
+.review-entry > summary::-webkit-details-marker { display: none; }
+.review-entry > summary:hover { background: var(--hover); }
+.review-entry[open] > summary .folder-chevron { transform: rotate(90deg); }
+/* Opened like an Activity job: indented under the cover, without lines between the parts. */
+.review-detail { padding: 0 0 .75rem; }
+.review-detail .review-option, .review-detail-original, .review-detail-foot { padding-inline-start: 4.875rem; }
+.review-detail-original { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; padding-block: .125rem .375rem; padding-inline-end: .875rem; }
+.review-detail .review-options { padding: 0; }
+.review-detail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block-start: .25rem; padding-inline-end: .875rem; }
+.review-where { flex: 0 1 auto; max-width: 40%; color: var(--muted-foreground); font-size: var(--text-meta); text-align: end; overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  .review-where { display: none; }
+  .review-option, .review-detail .review-option, .review-detail-original, .review-detail-foot { padding-inline-start: .875rem; }
+  .review-replace-row { grid-template-columns: minmax(0, 1fr) max-content; }
+  .review-replace-row > [type="button"] { grid-column: 2; }
+}

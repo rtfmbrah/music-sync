@@ -1,7 +1,7 @@
 import { reactive, watch } from "vue"
 
 // Appearance belongs to the browser that shows the UI, not to the service, so it stays in
-// localStorage. The tokens themselves live in style.css under [data-theme] and [data-accent].
+// localStorage. The tokens themselves live in styles/theme.css under [data-theme] and [data-accent].
 export const themes = ["system", "dark", "light"] as const
 export const accents = ["amber", "sky", "teal", "pink"] as const
 export type Theme = (typeof themes)[number]

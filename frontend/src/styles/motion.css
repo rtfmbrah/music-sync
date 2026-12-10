@@ -1,0 +1,39 @@
+/* Motion. One curve and three durations: feedback, menus and disclosures, entrances. */
+.rail-link, .source-row, .asset-row, .job-entry > summary, .album summary, .folder-node summary, .letter-index button,
+.review-replace-results li, .review-entry > summary, .folder-crumbs button, .folder-row, .back-link, .track-fold-button {
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.source-tile-cover .cover-art img { transition: filter var(--duration-fast) var(--ease-out); }
+
+/* A disclosure unfolds to its height and folds back, at the pace of the page sections. */
+@supports selector(::details-content) {
+  .job-entry, .album, .folder-node, .review-entry { interpolate-size: allow-keywords; }
+  .job-entry::details-content, .album::details-content, .folder-node::details-content, .review-entry::details-content {
+    block-size: 0; opacity: 0; overflow-y: clip;
+    transition: block-size var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out),
+      content-visibility var(--duration-base) var(--ease-out) allow-discrete;
+  }
+  .job-entry[open]::details-content, .album[open]::details-content, .folder-node[open]::details-content, .review-entry[open]::details-content {
+    block-size: auto; opacity: 1;
+  }
+}
+
+/* Where the page animates a disclosure itself (lib/unfold.ts), its chevron turns back as the fold starts. */
+:is(.job-entry, .album, .folder-node, .review-entry)[data-closing] > summary .folder-chevron { transform: none; }
+
+/* Menus, selects and dialogs open on the same curve; they leave faster than they come. */
+[data-slot="dialog-content"], [data-slot="dialog-overlay"], [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
+[data-slot="select-content"], [data-slot="dropdown-menu-content"] {
+  --tw-ease: var(--ease-out);
+  --tw-animation-duration: var(--duration-base);
+}
+[data-slot="select-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"] { --tw-animation-duration: .18s; }
+[data-state="closed"]:is([data-slot$="-content"], [data-slot$="-overlay"]) { --tw-animation-duration: var(--duration-fast); }
+
+/* A page fades in when it opens. Only opacity moves, so fixed action bars stay in place. */
+.page-view { animation: page-in var(--duration-base) var(--ease-out); }
+@keyframes page-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}

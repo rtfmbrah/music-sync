@@ -1,0 +1,70 @@
+/* What every page shares: its header and actions, sections, messages and links. */
+/* Page header: the title leads; actions sit on the title's line. */
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem 1.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
+.page-header > div:first-child { min-width: min(100%, 18rem); flex: 1 1 24rem; }
+.page-header h1 { font-size: var(--text-title); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+.page-description { color: var(--muted-foreground); margin-top: .5rem; line-height: 1.6; max-width: 68ch; text-wrap: pretty; }
+.page-actions, .item-actions, .review-actions { display: flex; align-items: center; gap: .5rem; }
+.page-actions { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; }
+.item-actions { gap: .125rem; flex: none; }
+.back-link { margin-bottom: .75rem; }
+
+.section-title { font-size: var(--text-section); font-weight: 600; line-height: 1.4; }
+.section + .section, .activity-section + .activity-section { margin-top: 2.25rem; }
+.section > .section-title, .activity-section > .section-title { margin-bottom: .75rem; }
+.muted-state { color: var(--muted-foreground); margin-block: 1rem; }
+
+/* Sections that fold away under their heading (Review). */
+.section-toggle { display: inline-flex; align-items: center; gap: .5rem; margin-inline-start: -.375rem; padding: .25rem .375rem; border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out); }
+.section-toggle:hover { background: var(--hover); }
+.section-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.section-chevron { color: var(--muted-foreground); transition: transform var(--duration-base) var(--ease-out); }
+.collapsible-section[data-open] .section-chevron { transform: rotate(90deg); }
+.section-count { color: var(--muted-foreground); font-size: var(--text-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
+.section-body { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out), visibility 0s linear var(--duration-base); }
+.collapsible-section[data-open] > .section-body { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+/* The padding keeps focus rings of the rows inside the clip. */
+.section-body-inner { min-height: 0; overflow: hidden; padding: 3px; margin: -3px; }
+.collapsible-section > .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; margin-bottom: .5rem; }
+.section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+/* Segmented choices: the chosen segment reads at a glance, the others recede. */
+[data-slot="toggle-group-item"][data-state="off"] { color: var(--muted-foreground); }
+[data-slot="toggle-group-item"][data-state="on"] { background: color-mix(in oklab, var(--foreground) 12%, transparent); color: var(--foreground); }
+
+/* Messages. The result of an action floats in a bubble over the bottom of the content column;
+   a state of the page is a notice above its content; a field error sits under its field. */
+.bubble-dock { position: fixed; z-index: 45; pointer-events: none; }
+.bubble { pointer-events: auto; display: flex; align-items: center; gap: .75rem; min-height: 3rem; padding: .375rem .375rem .375rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 8px 24px rgb(0 0 0 / .24); }
+.bubble > svg { flex: none; }
+.bubble[data-tone="success"] > svg { color: var(--success); }
+.bubble[data-tone="error"] { border-color: color-mix(in oklab, var(--destructive) 40%, var(--border)); }
+.bubble[data-tone="error"] > svg { color: var(--destructive); }
+.bubble-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bubble-enter-active, .bubble-leave-active { transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out); }
+.bubble-enter-from, .bubble-leave-to { opacity: 0; transform: translateY(.5rem); }
+.page-notice { margin-bottom: 1.25rem; }
+.page-notice[data-tone="error"] > svg { color: var(--destructive); }
+.page-notice [data-slot="alert-description"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.page-notice [data-slot="alert-description"] > p { flex: 1 1 20rem; overflow-wrap: anywhere; }
+.page-notice-action { display: flex; flex-wrap: wrap; gap: .5rem; }
+.text-link, .back-link { display: inline-flex; gap: .35rem; align-items: center; font-weight: 500; text-underline-offset: .2em; transition: color var(--duration-fast) var(--ease-out), text-decoration-color var(--duration-fast) var(--ease-out); }
+.text-link { color: var(--foreground); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
+.back-link { color: var(--muted-foreground); }
+.text-link:hover { text-decoration-color: currentColor; }
+.back-link:hover { color: var(--foreground); }
+
+@media (max-width: 920px) {
+  /* Page actions move into the thumb zone: a bar right above the navigation. */
+  .page-header > .page-actions { position: fixed; z-index: 29; inset-inline: 0; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom)); flex-wrap: nowrap; gap: .5rem; padding: .625rem 1rem; background: var(--background); border-top: 1px solid var(--border); }
+  .page-header > .page-actions > [data-slot="button"]:not([data-size^="icon"]), .page-header > .page-actions > span { flex: 1 1 0; }
+  .page-header > .page-actions [data-slot="button"] { min-height: 2.75rem; }
+  .page-header > .page-actions span > [data-slot="button"] { width: 100%; }
+  .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 5.5rem + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 440px) {
+  /* A secondary action shrinks to its icon so the thumb bar keeps one line; its name stays for screen readers. */
+  .page-header > .page-actions > .narrow-icon[data-slot="button"] { flex: none; width: 2.75rem; padding: 0; }
+  .narrow-icon .narrow-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

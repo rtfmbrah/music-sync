@@ -1,0 +1,124 @@
+/* Tokens, themes and accents, and the base layer every page stands on. */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --default-transition-duration: .15s;
+  --default-transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+}
+
+/*
+ * Design contract (see frontend/DESIGN.md).
+ * Graphite ground, one amber signal for actions and progress (the tape counter of a deck),
+ * green for done, red for problems. One family, Manrope, on a fixed scale.
+ */
+:root {
+  color-scheme: dark;
+  --background: #1d1e21;
+  --rail: #18191b;
+  --card: #25262a;
+  --card-foreground: #ecebe7;
+  --popover: #2b2c31;
+  --popover-foreground: #ecebe7;
+  --foreground: #ecebe7;
+  --primary: var(--swatch-amber);
+  --primary-foreground: #231a06;
+  --secondary: #303136;
+  --secondary-foreground: #ecebe7;
+  --muted: #2a2b2f;
+  --muted-foreground: #a9a8a2;
+  --accent: #313237;
+  --accent-foreground: #ecebe7;
+  --destructive: #f28b7d;
+  --destructive-foreground: #2a0f0b;
+  --success: #8ccf9c;
+  --border: #36373c;
+  --input: #5a5b62;
+  --ring: var(--swatch-amber);
+  --radius: .375rem;
+
+  --text-title: 1.75rem;
+  --text-section: 1rem;
+  --text-body: .9rem;
+  --text-meta: .78rem;
+  --row-track: 2.5rem;
+  --row-record: 3.5rem;
+  --nav-height: 3.75rem;
+  --player-height: 4.25rem;
+  --hover: #ffffff06;
+  /* Motion: quick answers to the owner's actions, never decoration. */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --duration-fast: .15s;
+  --duration-base: .24s;
+  --duration-enter: .32s;
+}
+
+/*
+ * Appearance (Settings → Appearance). The theme swaps the neutrals; the accent swaps the one
+ * action colour. Light accents are darker so that links and the active state keep 4.5:1.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f2f2f3;
+  --rail: #e8e8ea;
+  --card: #ffffff;
+  --card-foreground: #1d1e21;
+  --popover: #ffffff;
+  --popover-foreground: #1d1e21;
+  --foreground: #1d1e21;
+  --primary: var(--swatch-amber);
+  --primary-foreground: #ffffff;
+  --secondary: #e6e6e9;
+  --secondary-foreground: #1d1e21;
+  --muted: #ececee;
+  --muted-foreground: #5c5d64;
+  --accent: #e4e4e8;
+  --accent-foreground: #1d1e21;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success: #1f7a3a;
+  --border: #d6d6db;
+  --input: #7f8088;
+  --ring: var(--swatch-amber);
+  --hover: #00000008;
+}
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
+:root { --swatch-amber: #e8b54d; --swatch-sky: #7fb6ee; --swatch-teal: #5fc6bb; --swatch-pink: #ee9ad2; }
+:root[data-theme="light"] { --swatch-amber: #8a5a00; --swatch-sky: #1f5fa8; --swatch-teal: #0f6e66; --swatch-pink: #a33a7f; }
+:root[data-accent="sky"] { --primary: var(--swatch-sky); --primary-foreground: #0b1a2b; --ring: var(--swatch-sky); }
+:root[data-accent="teal"] { --primary: var(--swatch-teal); --primary-foreground: #06211e; --ring: var(--swatch-teal); }
+:root[data-accent="pink"] { --primary: var(--swatch-pink); --primary-foreground: #2b0b22; --ring: var(--swatch-pink); }
+:root[data-theme="light"][data-accent] { --primary-foreground: #ffffff; }
+
+@layer base {
+  * { @apply border-border outline-ring/60; }
+  body { @apply bg-background font-sans text-foreground antialiased; font-size: var(--text-body); }
+  button:not(:disabled), select:not(:disabled), summary { cursor: pointer; }
+  code { overflow-wrap: anywhere; }
+  a:focus-visible, summary:focus-visible { @apply rounded-sm outline-2 outline-offset-2 outline-ring; }
+}
