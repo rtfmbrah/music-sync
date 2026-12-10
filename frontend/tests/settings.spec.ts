@@ -281,7 +281,7 @@ test("sets up Navidrome with a sign-in it never shows and forgets it for a new a
 
   // A new address forgets the sign-in given for the old one.
   await section.getByLabel("Address").fill("https://music.example.test")
-  await expect(section.getByText("A new address removes the stored sign-in.")).toBeVisible()
+  await expect(section.getByText("A new address removes the stored sign-in")).toBeVisible()
   await section.getByRole("button", { name: "Save changes" }).click()
   await expect(password).toHaveAttribute("placeholder", "")
   await section.getByRole("button", { name: "Forget connection" }).click()

@@ -270,7 +270,7 @@ export const enGB = {
   serverAddress: "Address",
   navidromeLibraryPath: "Library path in Navidrome",
   navidromeLibraryPathNote: "Where Navidrome sees the library folder",
-  newAddressForgetsSignIn: "A new address removes the stored sign-in.",
+  newAddressForgetsSignIn: "A new address removes the stored sign-in",
   signIn: "Sign-in",
   signInKind: "Sign-in type",
   userName: "User",

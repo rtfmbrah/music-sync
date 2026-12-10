@@ -38,3 +38,4 @@
 .switch:disabled { opacity: .5; cursor: not-allowed; }
 .switch-thumb { width: 1rem; height: 1rem; border-radius: 50%; background: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform var(--duration-base) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
 .switch-thumb[data-state="checked"] { transform: translateX(1rem); background: var(--primary-foreground); }
+:root[data-theme="light"] .switch-thumb { background: #ffffff; }
