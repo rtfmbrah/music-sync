@@ -16,11 +16,16 @@
 
 /* Tabs of a page, each at its own address: a line of links under the header, the open one
    underlined in the action colour. On a phone the line scrolls sideways. */
-.page-tabs { display: flex; gap: .25rem; margin: -.75rem 0 2rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.page-tabs { position: relative; display: flex; gap: .25rem; margin: -.75rem 0 2rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
 .page-tab { flex: none; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .75rem; border-radius: var(--radius) var(--radius) 0 0; color: var(--muted-foreground); font-weight: 500; white-space: nowrap;
-  transition: color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
+  transition: color var(--duration-fast) var(--ease-out); }
 .page-tab:hover { color: var(--foreground); }
-.page-tab[aria-current="page"] { color: var(--foreground); box-shadow: inset 0 -2px var(--primary); }
+.page-tab[aria-current="page"] { color: var(--foreground); }
+/* The line under the open tab slides to the next one. */
+.page-tab-line { position: absolute; inset-inline-start: 0; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--primary); pointer-events: none; }
+.page-tabs[data-ready] .page-tab-line { transition: transform var(--duration-base) var(--ease-out), width var(--duration-base) var(--ease-out); }
+/* The open tab's content fades in, as a page does. */
+.tab-view { animation: page-in var(--duration-base) var(--ease-out); }
 .page-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* Sections that fold away under their heading (Review). */

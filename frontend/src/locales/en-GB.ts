@@ -241,7 +241,7 @@ export const enGB = {
   cookiesRejected: (date: string) => `Rejected by YouTube, ${date}`,
   cookiesRejectedNotice: "YouTube rejected the cookies. Syncs run signed out until you replace them.",
   replaceCookiesLink: "Replace cookies",
-  syncLog: "Sync log",
+  syncLog: "Log",
   logOutput: "Recent sync log entries",
   logLoading: "Loading sync log…",
   logEmpty: "No log entries yet",

@@ -238,12 +238,19 @@ test("splits settings into tabs, each at its own address", async ({ page }) => {
   const tabs = page.getByRole("navigation", { name: "Settings sections" })
   await expect(tabs.getByRole("link", { name: "Sync" })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("heading", { name: "Automatic sync" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Sync log" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Log", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Refresh status" })).toHaveCount(0)
 
   await tabs.getByRole("link", { name: "Connections" }).click()
   await expect(page).toHaveURL(/#\/settings\/connections$/)
   await expect(tabs.getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page")
+  // The line under the open tab slides over to it.
+  const under = () => tabs.evaluate((nav) => {
+    const line = nav.querySelector<HTMLElement>(".page-tab-line")!.getBoundingClientRect()
+    const open = nav.querySelector<HTMLElement>('[aria-current="page"]')!.getBoundingClientRect()
+    return Math.abs(line.left - open.left) + Math.abs(line.width - open.width)
+  })
+  await expect.poll(under).toBeLessThan(1)
   await expect(tabs.getByRole("link", { name: "Sync" })).not.toHaveAttribute("aria-current")
   await expect(page.getByRole("heading", { name: "YouTube cookies" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Refresh status" })).toBeVisible()

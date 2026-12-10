@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from "vue"
 import { m } from "@/lib/i18n"
+import { ArrowDownToLine, Pause, Play } from "@lucide/vue"
 import { Button } from "@/components/ui/button"
 import LoadingState from "@/components/LoadingState.vue"
 
@@ -86,8 +87,10 @@ onUnmounted(() => { active = false; stop(); document.removeEventListener("visibi
     <p class="sync-log-status" role="status">{{ paused ? m.logPaused : failed ? (loaded ? m.logStale : m.logUnavailable) : loaded ? m.logFollowing : m.logLoading }}</p>
     <div class="sync-log-actions">
       <Button v-if="failed && !paused" variant="outline" size="sm" @click="retry">{{ m.retry }}</Button>
-      <Button v-if="!following && lines.length" variant="outline" size="sm" @click="showLatest">{{ m.logLatest }}</Button>
-      <Button variant="outline" size="sm" @click="togglePause">{{ paused ? m.logResume : m.logPause }}</Button>
+      <Button v-if="!following && lines.length" variant="ghost" size="icon" :aria-label="m.logLatest" :title="m.logLatest" @click="showLatest">
+        <ArrowDownToLine aria-hidden="true" /></Button>
+      <Button variant="ghost" size="icon" :aria-label="paused ? m.logResume : m.logPause" :title="paused ? m.logResume : m.logPause" @click="togglePause">
+        <Play v-if="paused" aria-hidden="true" /><Pause v-else aria-hidden="true" /></Button>
     </div>
   </div>
   <div ref="viewport" class="sync-log-output" tabindex="0" role="region" :aria-label="m.logOutput" @scroll="onScroll">
