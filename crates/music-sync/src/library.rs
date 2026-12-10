@@ -1,4 +1,4 @@
-//! Library commands of the CLI: its summary and tree, import, and moving it.
+//! Library commands of the CLI: its summary and tree, the Incoming folder, and moving it.
 
 use std::{
     collections::BTreeMap,
@@ -64,8 +64,8 @@ pub fn tree(app: &App) -> Result<bool> {
 
 pub fn run(app: &App, command: LibraryAction) -> Result<bool> {
     match command {
-        LibraryAction::Import { folder, dry_run } => {
-            let report = app.import_library(&absolute(&folder)?, dry_run)?;
+        LibraryAction::Incoming => {
+            let report = app.scan_incoming()?;
             print_report(&report);
             Ok(report.problems.is_empty())
         }
@@ -108,19 +108,15 @@ fn absolute(path: &Path) -> Result<PathBuf> {
 }
 
 fn print_report(report: &ImportReport) {
-    println!(
-        "{} {}",
-        if report.dry_run {
-            "Import plan for"
-        } else {
-            "Imported from"
-        },
-        display(&report.folder)
-    );
+    if report.audio_files == 0 && report.playlists.is_empty() && report.problems.is_empty() {
+        println!("The Incoming folder holds no music.");
+        return;
+    }
+    println!("Taken in from {}", display(&report.folder));
     for (label, value) in [
         ("Audio files", report.audio_files),
         ("Recordings", report.recordings),
-        ("Imported", report.imported),
+        ("Added", report.imported),
         ("Already in library", report.already_in_library),
         ("  of these, same audio", report.same_audio),
         ("Duplicates", report.duplicates),

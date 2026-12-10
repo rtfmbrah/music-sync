@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { Check, Copy, RotateCw, TriangleAlert } from "@lucide/vue"
+import { Check, Copy, FolderInput, RotateCw, TriangleAlert } from "@lucide/vue"
 import AppearanceSettings from "@/components/AppearanceSettings.vue"
 import CookieImport from "@/components/CookieImport.vue"
 import FolderPicker from "@/components/FolderPicker.vue"
@@ -21,6 +21,7 @@ import { useWorkspace } from "@/lib/workspace"
 
 const { status, loading, jobs, activeJob, refresh, refreshJobs, report, fail } = useWorkspace()
 const libraryPath = ref("")
+const incomingPath = ref<string | null>(null)
 const libraryLoadError = ref("")
 // One field shows the current folder and takes the new one; Move is offered once they differ.
 const newLibraryPath = ref("")
@@ -30,7 +31,9 @@ const libraryJob = computed(() => jobs.value.find(job => job.kind === "library")
 const libraryChanged = computed(() => !!libraryPath.value && newLibraryPath.value.trim().replace(/(.)\/+$/, "$1") !== libraryPath.value)
 async function loadLibrary() {
   try {
-    libraryPath.value = (await api.libraryDir()).path
+    const folders = await api.libraryDir()
+    libraryPath.value = folders.path
+    incomingPath.value = folders.incoming
     newLibraryPath.value = libraryPath.value
     libraryLoadError.value = ""
   } catch (error) { libraryLoadError.value = messageOf(error) }
@@ -42,7 +45,7 @@ watch(() => libraryJob.value && `${libraryJob.value.id}:${libraryJob.value.statu
 function askMove() {
   const path = newLibraryPath.value.trim()
   if (!path.startsWith("/"))
-    libraryError.value = m.importFolderAbsolute
+    libraryError.value = m.absoluteFolder
   else if (path.replace(/\/+$/, "") === libraryPath.value)
     libraryError.value = m.sameLibraryFolder
   else {
@@ -54,6 +57,16 @@ async function moveLibrary() {
   await api.moveLibrary(newLibraryPath.value.trim())
   report(m.libraryMoveQueued)
   await refreshJobs()
+}
+const takingIn = ref(false)
+async function takeIncoming() {
+  takingIn.value = true
+  try {
+    await api.takeIncoming()
+    report(m.incomingQueued)
+    await refreshJobs()
+  } catch (error) { fail(error) }
+  finally { takingIn.value = false }
 }
 const checking = ref(false)
 const scheduleData = ref<Schedule>()
@@ -165,6 +178,19 @@ async function copy(value: string, success: string, unavailable: string) {
         <p v-if="activeJob && libraryChanged" class="busy-hint">{{ m.waitForJob }}</p>
       </div>
     </form>
+  </section>
+  <section v-if="incomingPath" class="settings-section" aria-labelledby="incoming-title">
+    <h2 id="incoming-title" class="section-title">{{ m.incomingFolder }}</h2>
+    <p class="page-description">{{ m.incomingDescription }}</p>
+    <div class="terminal-command">
+      <code class="wrap-anywhere">{{ incomingPath }}</code>
+      <Button variant="ghost" size="icon-sm" :aria-label="m.copyIncomingPath" :title="m.copyIncomingPath"
+        @click="copy(incomingPath, m.incomingPathCopied, m.copyPathUnavailable)"><Copy aria-hidden="true" /></Button>
+    </div>
+    <div class="button-with-hint incoming-actions">
+      <Button variant="outline" :disabled="takingIn || !!activeJob" @click="takeIncoming"><FolderInput aria-hidden="true" /> {{ m.takeIncoming }}</Button>
+      <p v-if="activeJob" class="busy-hint">{{ m.waitForJob }}</p>
+    </div>
   </section>
   <ConfirmDialog v-model:open="moveOpen" :title="m.moveLibraryTitle"
     :description="m.moveLibraryDescription(newLibraryPath.trim(), status?.tracks ?? 0)"

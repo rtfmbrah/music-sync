@@ -1,7 +1,7 @@
 //! Choosing among copies of one recording and the metadata they share.
 
 use music_sync_core::{
-    Metadata, close_fingerprint,
+    Metadata,
     import::{codec_rank, container_for, title_from_name},
     variant_tokens,
 };
@@ -98,32 +98,10 @@ pub(super) fn group_metadata(best: &ImportFile, files: &[&ImportFile]) -> Metada
     file_metadata(&merged)
 }
 
-/// Fingerprints alone do not establish identity: the duration and version hints must agree too.
-pub(super) fn same_recording(asset: &Asset, fingerprint: &[u32], metadata: &Metadata) -> bool {
-    same_length_and_version(asset, metadata) && close_fingerprint(&asset.fingerprint, fingerprint)
-}
-
 pub(super) fn same_length_and_version(asset: &Asset, metadata: &Metadata) -> bool {
     let durations_agree = match (asset.metadata.duration_secs, metadata.duration_secs) {
         (Some(a), Some(b)) => a.abs_diff(b) <= 3,
         _ => false,
     };
     durations_agree && variant_tokens(&asset.metadata) == variant_tokens(metadata)
-}
-
-/// A track a dry run would import, kept only to compare later files with.
-pub(super) fn planned_asset(id: String, metadata: Metadata, fingerprint: Vec<u32>) -> Asset {
-    Asset {
-        id,
-        path: String::new(),
-        metadata,
-        edits: None,
-        retag_pending: false,
-        fingerprint,
-        refresh_pending: false,
-        artwork: None,
-        artwork_checked: None,
-        release_rule: 0,
-        lyrics_checked: None,
-    }
 }

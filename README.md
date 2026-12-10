@@ -13,7 +13,7 @@ Music Sync is a service that keeps your YouTube playlists and favourite single t
 - Tags each file with title, artist, album, genre, cover art and lyrics. Missing covers and genres are looked up on Deezer, and lyrics on LRCLIB.
 - Writes M3U playlists.
 - Suggests replacements when a track is removed from YouTube, and lets you review them first.
-- Imports an existing music folder without re-encoding the files.
+- Takes in files from an Incoming folder inside the library, without re-encoding them.
 - Offers a simple web player for previewing tracks.
 - Lets you view and edit lyrics and playlists.
 

@@ -1,4 +1,4 @@
-//! Importing an existing music folder into the managed library.
+//! Taking the music the owner drops into the library's Incoming folder into the library.
 //!
 //! Files that carry the same YouTube video ID are copies of one recording: the best copy is
 //! imported and the rest are reported as duplicates. An ID alone does not prove a song is new:
@@ -6,7 +6,8 @@
 //! a track that left YouTube. So every file the library does not know by its ID is compared
 //! with the library by audio fingerprint, duration and version hints. A file with an ID that
 //! matches becomes an alias of the library track; one without an ID is left out.
-//! Imported files are copied, never moved, and the import folder is never changed.
+//! A file is copied into the library's own layout and tagged; the copy in Incoming is removed
+//! once the library holds it, and a file that could not be taken stays there.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -20,7 +21,7 @@ use music_sync_core::{
 
 use crate::{
     App,
-    model::{Asset, ImportFile, ImportReport, ImportScan, Job, JobKind, Problem, State},
+    model::{Asset, ImportFile, ImportReport, ImportScan, Job, JobKind, Problem, State, TrackNote},
     ports::{Error, Result},
     stamp,
 };
@@ -28,16 +29,33 @@ use crate::{
 mod copies;
 mod playlists;
 pub(crate) use copies::file_metadata;
-use copies::{choose, group_metadata, planned_asset, same_length_and_version, same_recording};
+use copies::{choose, group_metadata, same_length_and_version};
 use playlists::summary;
 
 const PROBLEM_LIMIT: usize = 500;
+
+/// The files an import mapped to a library track, and the playlists it applied.
+struct Taken {
+    files: Vec<(PathBuf, String)>,
+    playlists: Vec<PathBuf>,
+}
 
 fn display(path: &Path) -> String {
     path.to_string_lossy()
         .chars()
         .filter(|c| !c.is_control())
         .collect()
+}
+
+/// A note for the activity view on what became of a file.
+fn file_note(file: &ImportFile, metadata: &Metadata, outcome: &str, detail: &str) -> TrackNote {
+    TrackNote {
+        track_id: display(&file.path),
+        artist: metadata.artist.clone(),
+        title: Some(metadata.title.clone()).filter(|title| !title.is_empty()),
+        outcome: outcome.into(),
+        detail: detail.into(),
+    }
 }
 
 fn note(report: &mut ImportReport, path: &Path, reason: impl Into<String>) {
@@ -50,71 +68,123 @@ fn note(report: &mut ImportReport, path: &Path, reason: impl Into<String>) {
 }
 
 impl App {
-    /// Imports `folder` and returns the report. A dry run only plans and changes nothing.
-    pub fn import_library(&self, folder: &Path, dry_run: bool) -> Result<ImportReport> {
-        self.run_import(folder, dry_run, &mut |_| {})
+    /// Takes what the owner dropped into the library's Incoming folder into the library, as a
+    /// job of its own, and returns the report. A sync does the same before its sources.
+    pub fn scan_incoming(&self) -> Result<ImportReport> {
+        self.run_incoming(&mut |_| {})
     }
 
-    /// Starts an import in the background and returns its job ID.
-    pub fn queue_import(&self, folder: PathBuf, dry_run: bool) -> Result<u64> {
-        self.queue(move |app, started| app.run_import(&folder, dry_run, started).map(|_| ()))
+    /// The Incoming folder of the library in use, created when missing.
+    pub fn incoming_dir(&self) -> Result<Option<PathBuf>> {
+        self.files.incoming()
     }
 
-    fn run_import(
-        &self,
-        folder: &Path,
-        dry_run: bool,
-        started: &mut dyn FnMut(u64),
-    ) -> Result<ImportReport> {
-        if !folder.is_absolute() {
-            return Err(Error::Invalid);
-        }
+    /// Starts [`App::scan_incoming`] in the background and returns its job ID.
+    pub fn queue_incoming(&self) -> Result<u64> {
+        self.queue(move |app, started| app.run_incoming(started).map(|_| ()))
+    }
+
+    fn run_incoming(&self, started: &mut dyn FnMut(u64)) -> Result<ImportReport> {
         let _locks = self.lock_job()?;
         let mut state = self.store.load()?;
         self.follow_library(&state)?;
-        let verb = if dry_run {
-            "Planning import"
-        } else {
-            "Importing"
-        };
         let mut job = self.begin_job(
             &mut state,
             JobKind::Import,
             None,
             "scan",
-            &format!("{verb}: scanning {}", display(folder)),
+            "Checking the Incoming folder",
             0,
         )?;
         started(job.id);
-        let mut report = ImportReport {
-            folder: display(folder),
-            dry_run,
-            ..ImportReport::default()
-        };
         let outcome = self
-            .files
-            .scan(folder)
-            .and_then(|scan| self.apply_import(&mut state, &mut job, &mut report, scan));
+            .take_incoming(&mut state, &mut job)
+            .map(Option::unwrap_or_default);
         job.phase = "finished".into();
         job.completed_at = Some(stamp());
-        match outcome {
-            Ok(()) => {
+        match &outcome {
+            Ok(report) => {
                 job.status = if report.problems.is_empty() {
                     "complete"
                 } else {
                     "partial"
                 }
                 .into();
-                job.message = summary(&report);
+                job.message = if report.audio_files == 0 && report.playlists.is_empty() {
+                    "The Incoming folder holds no music".into()
+                } else {
+                    summary(report)
+                };
+                state.import_report = Some(report.clone());
             }
             Err(error) => {
                 job.status = "failed".into();
-                job.message = format!("Import stopped: {error}");
+                job.message = format!("Incoming folder: {error}");
             }
         }
-        state.import_report = Some(report.clone());
         self.progress(&mut state, &job)?;
-        outcome.map(|()| report)
+        outcome
+    }
+
+    /// Takes the music the owner dropped into the library's Incoming folder into the library,
+    /// as a step of `job`. Files that are now in the library, as a new track or as a copy of
+    /// one it held, leave the folder, as do playlists that were applied; the rest stay, with
+    /// the reason in the report. `None` when the folder holds nothing to take.
+    pub(crate) fn take_incoming(
+        &self,
+        state: &mut State,
+        job: &mut Job,
+    ) -> Result<Option<ImportReport>> {
+        let Some(folder) = self.files.incoming()? else {
+            return Ok(None);
+        };
+        let scan = self.files.scan(&folder)?;
+        if scan.files.is_empty() && scan.playlists.is_empty() && scan.skipped.is_empty() {
+            return Ok(None);
+        }
+        let mut report = ImportReport {
+            folder: display(&folder),
+            ..ImportReport::default()
+        };
+        // The step's own counters stay those of the job around it.
+        let (phase, current, total) = (job.phase.clone(), job.current, job.total);
+        job.begin_step("incoming", None);
+        let outcome = self.apply_import(state, job, &mut report, scan);
+        (job.phase, job.current, job.total) = (phase, current, total);
+        let taken = match outcome {
+            Ok(taken) => taken,
+            Err(error) => {
+                job.end_step("problem", &error.to_string());
+                return Err(error);
+            }
+        };
+        for (path, id) in &taken.files {
+            if crate::sync::asset_for(state, id).is_some()
+                && self.files.remove_incoming(path).is_err()
+            {
+                note(
+                    &mut report,
+                    path,
+                    "In the library now, but it could not be removed from Incoming",
+                );
+            }
+        }
+        for path in &taken.playlists {
+            if self.files.remove_incoming(path).is_err() {
+                note(
+                    &mut report,
+                    path,
+                    "Applied, but it could not be removed from Incoming",
+                );
+            }
+        }
+        let outcome = if report.problems.is_empty() {
+            "done"
+        } else {
+            "problem"
+        };
+        job.end_step(outcome, &playlists::incoming_summary(&report));
+        Ok(Some(report))
     }
 
     fn apply_import(
@@ -123,7 +193,7 @@ impl App {
         job: &mut Job,
         report: &mut ImportReport,
         scan: ImportScan,
-    ) -> Result<()> {
+    ) -> Result<Taken> {
         for problem in scan.skipped {
             if report.problems.len() < PROBLEM_LIMIT {
                 report.problems.push(problem);
@@ -148,11 +218,8 @@ impl App {
         job.phase = "import".into();
         job.total = groups.len() + unidentified.len();
         let mut mapped: HashMap<&Path, String> = HashMap::new();
-        // A dry run compares later files with the ones it plans to import as well.
-        let mut planned: Vec<Asset> = Vec::new();
-
-        self.import_identified(state, job, report, &groups, &mut mapped, &mut planned)?;
-        self.import_unidentified(state, job, report, unidentified, &mut mapped, &mut planned)?;
+        self.import_identified(state, job, report, &groups, &mut mapped)?;
+        self.import_unidentified(state, job, report, unidentified, &mut mapped)?;
 
         job.phase = "playlists".into();
         let mut playlists = scan.playlists;
@@ -163,6 +230,7 @@ impl App {
                 .then_with(|| a.path.cmp(&b.path))
         });
         let mut seen = BTreeMap::new();
+        let mut taken_playlists = Vec::new();
         for list in &playlists {
             let key = playlist_key(&list.name);
             if key.is_empty() {
@@ -170,22 +238,31 @@ impl App {
                 continue;
             }
             if let Some(newer) = seen.get(&key) {
+                // It leaves the folder with the newer copy, so a later pass cannot apply it.
                 note(
                     report,
                     &list.path,
                     format!("Older copy of playlist {newer} ignored"),
                 );
+                taken_playlists.push(list.path.clone());
                 continue;
             }
             seen.insert(key.clone(), list.name.clone());
-            let result = Self::import_playlist(state, report.dry_run, list, &key, &mapped);
+            let result = Self::import_playlist(state, list, &key, &mapped);
+            if !result.action.ends_with("skipped") {
+                taken_playlists.push(list.path.clone());
+            }
             report.playlists.push(result);
         }
-        if !report.dry_run {
-            self.store.save(state)?;
-            self.refresh_playlist_files(state);
-        }
-        Ok(())
+        self.store.save(state)?;
+        self.refresh_playlist_files(state);
+        Ok(Taken {
+            files: mapped
+                .into_iter()
+                .map(|(path, id)| (path.to_owned(), id))
+                .collect(),
+            playlists: taken_playlists,
+        })
     }
 
     /// Imports the best copy of each video and maps every copy to it.
@@ -196,7 +273,6 @@ impl App {
         report: &mut ImportReport,
         groups: &BTreeMap<&str, Vec<&'a ImportFile>>,
         mapped: &mut HashMap<&'a Path, String>,
-        planned: &mut Vec<Asset>,
     ) -> Result<()> {
         for (id, files) in groups {
             let choice = choose(files);
@@ -227,43 +303,40 @@ impl App {
                 .assets
                 .get(target)
                 .is_some_and(|asset| self.media.present(&asset.path));
+            let metadata = group_metadata(best, files);
             if present {
                 report.already_in_library += 1;
                 report.duplicates += 1;
+                job.note_track(file_note(best, &metadata, "none", "Already in the library"));
                 continue;
             }
-            let metadata = group_metadata(best, files);
             let fingerprint = self.files.fingerprint(&best.path).unwrap_or_default();
-            if let Some(existing) =
-                self.same_audio(state, planned, &fingerprint, &metadata, !report.dry_run)
-            {
+            if let Some(existing) = self.same_audio(state, &fingerprint, &metadata) {
                 // Another upload of a song the library holds: playlists keep this video ID,
                 // and the alias plays the library's file for it, as for a replacement.
-                if !report.dry_run && !existing.starts_with("planned-") {
-                    state.aliases.insert((*id).to_owned(), existing);
-                }
+                state.aliases.insert((*id).to_owned(), existing);
                 report.already_in_library += 1;
                 report.duplicates += 1;
                 report.same_audio += 1;
+                job.note_track(file_note(best, &metadata, "none", "Already in the library"));
                 continue;
             }
-            if report.dry_run {
-                planned.push(planned_asset(
-                    format!("planned-{id}"),
-                    metadata,
-                    fingerprint,
-                ));
-                report.imported += 1;
-                report.metadata_refresh += 1;
-                continue;
-            }
+            let named = file_note(best, &metadata, "done", "Added to the library");
             match self.import_file(state, best, metadata, id, fingerprint, true) {
                 Ok(()) => {
                     report.imported += 1;
                     report.metadata_refresh += 1;
+                    job.note_track(named);
                 }
                 Err(Error::Storage) => return Err(Error::Storage),
-                Err(error) => note(report, &best.path, error.to_string()),
+                Err(error) => {
+                    job.note_track(TrackNote {
+                        outcome: "problem".into(),
+                        detail: error.to_string(),
+                        ..named
+                    });
+                    note(report, &best.path, error.to_string());
+                }
             }
             self.progress(state, job)?;
         }
@@ -279,18 +352,16 @@ impl App {
         report: &mut ImportReport,
         files: Vec<&'a ImportFile>,
         mapped: &mut HashMap<&'a Path, String>,
-        planned: &mut Vec<Asset>,
     ) -> Result<()> {
-        for (index, file) in files.into_iter().enumerate() {
+        for file in files {
             job.current += 1;
             job.message = format!("Importing {} of {}", job.current, job.total);
             let fingerprint = self.files.fingerprint(&file.path).unwrap_or_default();
             let metadata = file_metadata(file);
-            if let Some(existing) =
-                self.same_audio(state, planned, &fingerprint, &metadata, !report.dry_run)
-            {
+            if let Some(existing) = self.same_audio(state, &fingerprint, &metadata) {
                 mapped.insert(&file.path, existing);
                 report.duplicates += 1;
+                job.note_track(file_note(file, &metadata, "none", "Already in the library"));
                 continue;
             }
             if fingerprint.is_empty() {
@@ -300,40 +371,38 @@ impl App {
                     "No audio fingerprint; imported without a duplicate check",
                 );
             }
-            if report.dry_run {
-                // Its track ID is assigned during the real run; playlists count it as matched.
-                let id = format!("planned-{index}");
-                mapped.insert(&file.path, id.clone());
-                planned.push(planned_asset(id, metadata, fingerprint));
-                report.recordings += 1;
-                report.imported += 1;
-                continue;
-            }
             let id = format!("local-{}", uuid::Uuid::new_v4().simple());
+            let named = file_note(file, &metadata, "done", "Added to the library");
             match self.import_file(state, file, metadata, &id, fingerprint, false) {
                 Ok(()) => {
                     mapped.insert(&file.path, id);
                     report.recordings += 1;
                     report.imported += 1;
+                    job.note_track(named);
                 }
                 Err(Error::Storage) => return Err(Error::Storage),
-                Err(error) => note(report, &file.path, error.to_string()),
+                Err(error) => {
+                    job.note_track(TrackNote {
+                        outcome: "problem".into(),
+                        detail: error.to_string(),
+                        ..named
+                    });
+                    note(report, &file.path, error.to_string());
+                }
             }
             self.progress(state, job)?;
         }
         Ok(())
     }
 
-    /// The library track, or a track this dry run plans to import, with the same audio, length
-    /// and version as an imported file. Library tracks downloaded before fingerprints were kept
-    /// get one from their file when their length and version agree; `keep` stores it.
+    /// The library track with the same audio, length and version as a new file. Library tracks
+    /// downloaded before fingerprints were kept get one from their file when their length and
+    /// version agree.
     pub(crate) fn same_audio(
         &self,
         state: &mut State,
-        planned: &[Asset],
         fingerprint: &[u32],
         metadata: &Metadata,
-        keep: bool,
     ) -> Option<String> {
         if fingerprint.is_empty() {
             return None;
@@ -353,11 +422,10 @@ impl App {
             };
             let stored = if asset.fingerprint.is_empty() {
                 match self.files.fingerprint(&root.join(&asset.path)) {
-                    Ok(found) if keep => {
+                    Ok(found) => {
                         asset.fingerprint = found;
                         asset.fingerprint.clone()
                     }
-                    Ok(found) => found,
                     Err(_) => continue,
                 }
             } else {
@@ -367,10 +435,7 @@ impl App {
                 return Some(id);
             }
         }
-        planned
-            .iter()
-            .find(|asset| same_recording(asset, fingerprint, metadata))
-            .map(|asset| asset.id.clone())
+        None
     }
 
     pub(crate) fn import_file(

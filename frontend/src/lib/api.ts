@@ -112,30 +112,6 @@ export interface TrackNote {
   detail: string
 }
 
-export interface PlaylistImport {
-  name: string
-  entries: number
-  matched: number
-  missing: number
-  action: string
-}
-
-export interface ImportReport {
-  folder: string
-  dry_run: boolean
-  audio_files: number
-  recordings: number
-  imported: number
-  already_in_library: number
-  duplicates: number
-  /** Files with an unknown video ID whose audio the library already holds. */
-  same_audio?: number
-  without_id: number
-  metadata_refresh: number
-  playlists: PlaylistImport[]
-  problems: { path: string; reason: string }[]
-}
-
 export interface FolderListing {
   path: string
   parent: string | null
@@ -278,12 +254,12 @@ export const api = {
   clearJobs: () => request<void>("/jobs", "DELETE"),
   schedule: () => request<Schedule>("/settings/schedule"),
   saveSchedule: (enabled: boolean, interval_seconds: number) => request<Schedule>("/settings/schedule", "PUT", { enabled, interval_seconds }),
-  libraryDir: () => request<{ path: string }>("/settings/library"),
+  /** The library folder, and the Incoming folder inside it that each sync takes in. */
+  libraryDir: () => request<{ path: string; incoming: string | null }>("/settings/library"),
+  takeIncoming: () => request<Pick<Job, "id">>("/library/incoming", "POST"),
   moveLibrary: (path: string) => request<Pick<Job, "id">>("/settings/library", "PUT", { path }),
   folders: (path: string) => request<FolderListing>(`/folders?path=${encodeURIComponent(path)}`),
   saveCookies: (content: string) => request<void>("/settings/cookies", "PUT", { content }),
-  importReport: () => request<ImportReport | null>("/import"),
-  startImport: (folder: string, dry_run: boolean) => request<Pick<Job, "id">>("/import", "POST", { folder, dry_run }),
   sync: (source_id?: number) => request<Pick<Job, "id">>("/sync", "POST", { source_id }),
   candidates: () => request<Candidate[]>("/candidates"),
   review: () => request<ReviewGroup[]>("/review"),

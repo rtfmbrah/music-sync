@@ -17,7 +17,7 @@ Music Sync reads its settings from environment variables. The defaults work for 
 | --- | --- |
 | `MUSIC_SYNC_YT_DLP` | `yt-dlp`. Path to the executable. |
 | `MUSIC_SYNC_FFMPEG` | `ffmpeg`. Path to the executable. |
-| `MUSIC_SYNC_FFPROBE` | `ffprobe`. Used by library import. |
+| `MUSIC_SYNC_FFPROBE` | `ffprobe`. Used when files are taken in from the Incoming folder. |
 | `MUSIC_SYNC_FPCALC` | `fpcalc`. Chromaprint, used for fingerprints. |
 
 ## Pacing

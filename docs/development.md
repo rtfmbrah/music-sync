@@ -18,7 +18,7 @@ sh tests/secret-scan.sh
 
 The test suite is synthetic and offline. Live YouTube and Navidrome checks are opt-in, and they are listed in [acceptance](acceptance.md).
 
-The library import test that uses real media is ignored by default. Run it inside the Nix shell:
+The take-in test that uses real media is ignored by default. Run it inside the Nix shell:
 
 ```sh
 nix-shell .nix/shell.nix --run 'cargo test -p music-sync --test cli -- --ignored'

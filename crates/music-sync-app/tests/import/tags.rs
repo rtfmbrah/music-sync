@@ -2,7 +2,7 @@
 
 use music_sync_app::{model::ImportScan, ports::Error};
 
-use super::support::{A, B, C, audio, fixture, folder, provider, youtube_playlist};
+use super::support::{A, B, C, audio, fixture, provider, youtube_playlist};
 
 #[test]
 fn sync_refreshes_imported_tags_once_without_downloading() {
@@ -38,7 +38,7 @@ fn sync_refreshes_imported_tags_once_without_downloading() {
         ],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     youtube_playlist(&f, &[A, B, C]);
     {
         let mut inspected = f.media.inspected.lock().unwrap();
@@ -97,7 +97,7 @@ fn a_metadata_refresh_keeps_owner_edits_and_pauses_on_the_budget() {
         )],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     f.app
         .edit_metadata(
             A,

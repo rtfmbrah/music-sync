@@ -227,7 +227,7 @@ impl App {
             // proves nothing, so the new file is compared by audio, length and version, and a
             // match keeps the library's file: both IDs become aliases of it.
             if let Some(existing) = self
-                .same_audio(state, &[], &fingerprint, &recording.metadata, true)
+                .same_audio(state, &fingerprint, &recording.metadata)
                 .filter(|existing| existing != &id)
             {
                 // A file left behind only costs space; the sync goes on either way.

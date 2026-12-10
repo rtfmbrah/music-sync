@@ -8,7 +8,7 @@ use music_sync_app::{
 };
 use music_sync_core::Metadata;
 
-use super::support::{A, B, C, GONE, audio, fixture, folder, missing_track, print};
+use super::support::{A, B, C, GONE, audio, fixture, missing_track, print};
 
 #[test]
 fn a_track_from_the_library_replaces_a_missing_one_without_a_download() {
@@ -24,7 +24,7 @@ fn a_track_from_the_library_replaces_a_missing_one_without_a_download() {
         )],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     assert_eq!(
         f.app.replace_with_library_track(GONE, A).unwrap_err(),
         Error::NotFound,
@@ -179,16 +179,7 @@ fn another_video_of_a_replaced_song_becomes_an_alias_instead_of_a_second_copy() 
         prints.insert("/srv/music/d.m4a".into(), print(2));
     }
 
-    let plan = f.app.import_library(folder(), true).unwrap();
-    assert_eq!(
-        (plan.already_in_library, plan.same_audio, plan.imported),
-        (2, 1, 1)
-    );
-    let state = f.state();
-    assert!(!state.aliases.contains_key(C));
-    assert!(state.assets[B].fingerprint.is_empty());
-
-    let report = f.app.import_library(folder(), false).unwrap();
+    let report = f.app.scan_incoming().unwrap();
     assert_eq!(
         (
             report.already_in_library,

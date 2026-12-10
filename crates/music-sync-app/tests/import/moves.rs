@@ -7,7 +7,7 @@ use music_sync_app::{
     ports::{Error, Store},
 };
 
-use super::support::{A, B, audio, fixture, folder};
+use super::support::{A, B, audio, fixture};
 
 #[test]
 fn a_library_moved_by_another_process_is_followed_before_work_starts() {
@@ -15,7 +15,7 @@ fn a_library_moved_by_another_process_is_followed_before_work_starts() {
     let mut state = f.state();
     state.library_dir = Some("/srv/moved".into());
     f.store.save(&state).unwrap();
-    f.app.import_library(folder(), true).unwrap();
+    f.app.scan_incoming().unwrap();
     assert_eq!(f.app.library_dir(), PathBuf::from("/srv/moved"));
 
     *f.files.root.lock().unwrap() = "/library".into();
@@ -47,7 +47,7 @@ fn a_library_copied_to_another_machine_is_recorded_where_it_now_lives() {
         ],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     let mut state = f.state();
     state.library_dir = Some("/home/owner/Music".into());
     f.store.save(&state).unwrap();
@@ -92,7 +92,7 @@ fn moving_the_library_copies_switches_and_then_removes_old_files() {
         ],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     let moved = f
         .app
         .move_library(Path::new("/srv/music-sync/library"))
@@ -139,7 +139,7 @@ fn a_failed_copy_keeps_the_old_library_in_use() {
         )],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     *f.files.fail_copy.lock().unwrap() = Some(format!("Tracks/{A}.aac"));
     assert_eq!(
         f.app.move_library(Path::new("/elsewhere")),
@@ -186,7 +186,7 @@ fn files_left_in_the_old_library_are_reported() {
         ],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     *f.files.fail_remove.lock().unwrap() = Some(format!("Tracks/{B}.aac"));
     let moved = f.app.move_library(Path::new("/new")).unwrap();
     assert_eq!((moved.moved, moved.left_behind), (1, 1));

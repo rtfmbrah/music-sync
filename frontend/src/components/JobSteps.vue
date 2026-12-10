@@ -16,7 +16,7 @@ function stepLabel(step: JobStep) {
     const source = props.sources.find(item => item.id === step.source_id)
     return source ? sourceName(source) : m.removedSource
   }
-  return { releases: m.stepReleases, artwork: m.stepArtwork, lyrics: m.stepLyrics }[step.kind] ?? step.kind
+  return { incoming: m.stepIncoming, releases: m.stepReleases, artwork: m.stepArtwork, lyrics: m.stepLyrics }[step.kind] ?? step.kind
 }
 
 function stepState(step: JobStep): State {

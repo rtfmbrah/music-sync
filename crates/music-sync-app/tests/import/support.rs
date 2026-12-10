@@ -131,6 +131,8 @@ pub(crate) struct Files {
     pub(crate) fail_switch: Mutex<bool>,
     pub(crate) fail_playlists: Mutex<bool>,
     pub(crate) playlists: Mutex<BTreeMap<String, String>>,
+    /// Files removed from the Incoming folder, in order.
+    pub(crate) taken: Mutex<Vec<PathBuf>>,
 }
 
 impl Files {
@@ -142,6 +144,7 @@ impl Files {
             fingerprints: Mutex::default(),
             failures: Mutex::default(),
             imported: Mutex::default(),
+            taken: Mutex::default(),
             copied: Mutex::default(),
             removed: Mutex::default(),
             fail_copy: Mutex::default(),
@@ -176,6 +179,17 @@ impl LibraryFiles for Files {
     }
     fn scan(&self, _: &Path) -> Result<ImportScan> {
         Ok(self.scan.lock().unwrap().clone())
+    }
+    fn incoming(&self) -> Result<Option<PathBuf>> {
+        Ok(Some(self.root().join("Incoming")))
+    }
+    /// The scan no longer finds a file once it left the folder.
+    fn remove_incoming(&self, file: &Path) -> Result<()> {
+        let mut scan = self.scan.lock().unwrap();
+        scan.files.retain(|found| found.path != file);
+        scan.playlists.retain(|found| found.path != file);
+        self.taken.lock().unwrap().push(file.to_owned());
+        Ok(())
     }
     fn fingerprint(&self, file: &Path) -> Result<Vec<u32>> {
         self.fingerprints
@@ -307,10 +321,6 @@ pub(crate) fn playlist(
 
 pub(crate) fn file(path: &str) -> PlaylistItem {
     PlaylistItem::File(path.into())
-}
-
-pub(crate) fn folder() -> &'static Path {
-    Path::new("/srv/music")
 }
 
 impl Fixture {

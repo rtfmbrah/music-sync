@@ -530,11 +530,10 @@ pub struct PlaylistImport {
     pub action: String,
 }
 
-/// The outcome of an import run, or the plan of a dry run.
+/// What a pass over the Incoming folder did.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportReport {
     pub folder: String,
-    pub dry_run: bool,
     pub audio_files: usize,
     pub recordings: usize,
     pub imported: usize,

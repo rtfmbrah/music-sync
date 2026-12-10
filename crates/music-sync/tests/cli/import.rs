@@ -1,4 +1,4 @@
-//! Importing a messy folder of real audio files made with FFmpeg.
+//! Taking in a messy Incoming folder of real audio files made with FFmpeg.
 
 use std::{
     collections::BTreeMap,
@@ -82,7 +82,7 @@ pub(super) fn tags(path: &Path) -> String {
 
 #[test]
 #[ignore = "requires FFmpeg, ffprobe and fpcalc from the development shell"]
-fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
+fn taking_in_a_messy_incoming_folder_deduplicates_maps_playlists_and_survives_a_move() {
     const A: &str = "AAAAAAAAAA1";
     const B: &str = "BBBBBBBBBB2";
     const C: &str = "CCCCCCCCCC3";
@@ -96,7 +96,8 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
             .output()
             .unwrap()
     };
-    let old = sandbox.dir.path().join("old music");
+    let library = sandbox.dir.path().join("state/Music");
+    let old = library.join("Incoming");
     let aac = ["-c:a", "aac", "-b:a", "96k"];
     let opus = ["-c:a", "libopus", "-b:a", "96k"];
     // One video in two folders: an AAC copy with lyrics beside it and a better Opus copy.
@@ -190,7 +191,7 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
     );
     fs::write(old.join("_playlists/Road Trip.m3u"), road_trip).unwrap();
     fs::write(
-        old.join("_playlists/road trip.m3u8"),
+        old.join("_playlists/Peace Mix.m3u8"),
         format!(
             "file://{}\n",
             copy_c
@@ -211,22 +212,18 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
         .unwrap()
         .set_modified(SystemTime::now() - Duration::from_secs(86_400))
         .unwrap();
-    let before = tree(&old);
-    let folder = old.to_str().unwrap();
+    let incoming = || {
+        let done = media(&["library", "incoming"]);
+        String::from_utf8(done.stdout).unwrap()
+    };
+    let in_library = |root: &Path| {
+        tree(root)
+            .into_iter()
+            .filter(|(path, _)| !path.starts_with(root.join("Incoming")))
+            .collect::<BTreeMap<_, _>>()
+    };
 
-    let plan = media(&["library", "import", folder, "--dry-run"]);
-    assert_eq!(
-        plan.status.code(),
-        Some(2),
-        "{}",
-        String::from_utf8_lossy(&plan.stderr)
-    );
-    let plan = String::from_utf8(plan.stdout).unwrap();
-    assert!(plan.starts_with("Import plan for"));
-    let library = sandbox.dir.path().join("state/Music");
-    assert!(tree(&library).is_empty(), "a dry run copies nothing");
-
-    let done = media(&["library", "import", folder]);
+    let done = media(&["library", "incoming"]);
     assert_eq!(
         done.status.code(),
         Some(2),
@@ -234,39 +231,49 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
         String::from_utf8_lossy(&done.stderr)
     );
     let done = String::from_utf8(done.stdout).unwrap();
-    for report in [&plan, &done] {
-        assert_eq!(count(report, "Audio files"), 6, "{report}");
-        assert_eq!(count(report, "Recordings"), 3, "{report}");
-        assert_eq!(count(report, "Imported"), 3, "{report}");
-        assert_eq!(count(report, "Duplicates"), 2, "{report}");
-        assert_eq!(count(report, "Without YouTube ID"), 2, "{report}");
-        assert_eq!(
-            count(report, "Metadata refresh at next sync"),
-            2,
-            "{report}"
-        );
-        assert!(
-            report.contains("Playlist Road Trip: 4 of 5 entries matched, 1 missing"),
-            "{report}"
-        );
-        assert!(
-            report.contains("Playlist road trip: 1 of 1 entries matched, 0 missing"),
-            "{report}"
-        );
-        for problem in [
-            "broken.mp3: No readable audio stream",
-            "half.opus.part: Incomplete download",
-            "link.m4a: Symbolic link not followed",
-            "Shorter than another copy; likely incomplete",
-            "Older copy of playlist Road Trip ignored",
-        ] {
-            assert!(report.contains(problem), "{problem} missing from {report}");
-        }
-        assert!(!report.contains("notes.txt"));
+    assert!(done.starts_with("Taken in from"), "{done}");
+    assert_eq!(count(&done, "Audio files"), 6, "{done}");
+    assert_eq!(count(&done, "Recordings"), 3, "{done}");
+    assert_eq!(count(&done, "Added"), 3, "{done}");
+    assert_eq!(count(&done, "Duplicates"), 2, "{done}");
+    assert_eq!(count(&done, "Without YouTube ID"), 2, "{done}");
+    assert_eq!(count(&done, "Metadata refresh at next sync"), 2, "{done}");
+    assert!(
+        done.contains("Playlist Road Trip: 4 of 5 entries matched, 1 missing"),
+        "{done}"
+    );
+    assert!(
+        done.contains("Playlist Peace Mix: 1 of 1 entries matched, 0 missing"),
+        "{done}"
+    );
+    for problem in [
+        "broken.mp3: No readable audio stream",
+        "half.opus.part: Incomplete download",
+        "link.m4a: Symbolic link not followed",
+        "Shorter than another copy; likely incomplete",
+        "Older copy of playlist Road Trip ignored",
+    ] {
+        assert!(done.contains(problem), "{problem} missing from {done}");
     }
-    assert_eq!(tree(&old), before, "the import folder stays untouched");
+    assert!(!done.contains("notes.txt"));
+    // What the library now holds leaves the folder; what it could not take stays.
+    let left: Vec<String> = tree(&old)
+        .into_keys()
+        .map(|path| path.strip_prefix(&old).unwrap().display().to_string())
+        .collect();
+    assert_eq!(
+        left,
+        [
+            ".ndignore",
+            "junk/broken.mp3",
+            "junk/half.opus.part",
+            "junk/notes.txt",
+        ],
+        "{left:?}"
+    );
+    assert!(!old.join("peace").exists(), "emptied folders are tidied up");
 
-    let files = tree(&library);
+    let files = in_library(&library);
     let names: Vec<String> = files
         .keys()
         .map(|path| {
@@ -287,7 +294,7 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
         road_trip.contains(&format!("\n../Tracks/AA/{A}.opus\n")),
         "{road_trip}"
     );
-    assert!(library.join("_playlists/road trip.m3u").is_file());
+    assert!(library.join("_playlists/Peace Mix.m3u").is_file());
     assert_eq!(
         fs::metadata(library.join("_playlists/Road Trip.m3u"))
             .unwrap()
@@ -329,36 +336,41 @@ fn importing_a_messy_folder_deduplicates_maps_playlists_and_survives_a_move() {
         assert!(entries.contains(id), "{id} missing from {entries}");
     }
 
-    let again = media(&["library", "import", folder]);
-    let again = String::from_utf8(again.stdout).unwrap();
-    assert_eq!(count(&again, "Imported"), 0, "{again}");
-    assert_eq!(count(&again, "Already in library"), 2, "{again}");
-    assert_eq!(count(&again, "Duplicates"), 5, "{again}");
-    assert!(
-        again.contains(&format!("Updates local playlist #{road}")),
-        "{again}"
-    );
+    // A copy of a track the library holds is recognised and leaves the folder too.
+    fs::create_dir_all(old.join("again")).unwrap();
+    fs::copy(
+        library.join(format!("Tracks/AA/{A}.opus")),
+        old.join(format!("again/{A}.opus")),
+    )
+    .unwrap();
+    let again = incoming();
+    assert_eq!(count(&again, "Added"), 0, "{again}");
+    assert_eq!(count(&again, "Already in library"), 1, "{again}");
+    assert!(!old.join("again").exists(), "{again}");
     assert_eq!(sandbox.ok(&["playlist", &road, "show"]), entries);
-    assert_eq!(tree(&library).len(), 5);
+    assert_eq!(in_library(&library).len(), 5);
 
     let moved = media(&["library", "path", "new home"]);
     let moved = success(moved);
     assert!(moved.contains("3 files moved, 0 copies left"), "{moved}");
-    assert!(tree(&library).is_empty(), "the old library is emptied");
+    assert!(
+        in_library(&library).is_empty(),
+        "the old library keeps only its Incoming folder"
+    );
     assert!(
         !library.join("Tracks").exists(),
         "empty folders are tidied up"
     );
     let new_home = sandbox.dir.path().join("new home");
-    let moved_files = tree(&new_home);
+    let moved_files = in_library(&new_home);
     assert_eq!(
         moved_files.values().collect::<Vec<_>>(),
         files.values().collect::<Vec<_>>(),
         "moved files are byte-identical"
     );
-    let after_move =
-        String::from_utf8(media(&["library", "import", folder, "--dry-run"]).stdout).unwrap();
-    assert_eq!(count(&after_move, "Imported"), 0, "{after_move}");
+    let after_move = incoming();
+    assert_eq!(after_move, "The Incoming folder holds no music.\n");
+    assert!(new_home.join("Incoming/.ndignore").is_file());
     assert!(sandbox.ok(&["status"]).starts_with("3 tracks"));
 
     // Find a track's ID, read its tags, and edit its lyrics in the user's editor.

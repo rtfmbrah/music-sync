@@ -14,7 +14,7 @@
 ## Library and tags
 
 - `library [--tree]` shows the library summary, or the tree of artists and albums.
-- `library import FOLDER [--dry-run]` imports audio, lyrics and M3U playlists from a folder and its subfolders. It copies the best copy of each recording without re-encoding. It exits with code 2 when the report lists problems. `--dry-run` reports the plan without changing anything.
+- `library incoming` takes in the files of the library's `Incoming` folder now. It copies the best copy of each recording without re-encoding, and it exits with code 2 when the report has notes.
 - `library path [NEW] [--adopt]` shows the library folder, or moves it to NEW. `--adopt` records a library that already lives at NEW, for example after a copy, without copying or removing files.
 - `library find WORDS` finds tracks by title, artist or album words. It prints the IDs that `tags` takes.
 - `tags ID` shows a track's fields.
@@ -41,7 +41,7 @@ The Review page can also replace a missing track with a library track or an uplo
 - `schedule --show` shows the web service's schedule.
 - `schedule --on|--off` turns that schedule on or off.
 - `schedule --every INTERVAL` sets it, for example `600`, `10m`, `6h` or `1d`. The interval runs from 1 minute to 30 days.
-- `jobs [--limit N]` lists recent syncs, imports and library moves, newest first.
+- `jobs [--limit N]` lists recent syncs, take-ins and library moves, newest first.
 - `jobs --clear` removes finished jobs.
 
 ## Cookies and checks

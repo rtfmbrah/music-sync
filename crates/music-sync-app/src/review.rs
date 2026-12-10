@@ -204,9 +204,7 @@ impl App {
         self.change(|state| {
             known_missing(state, original)?;
             let metadata = import::file_metadata(file);
-            let id = if let Some(existing) =
-                self.same_audio(state, &[], &fingerprint, &metadata, true)
-            {
+            let id = if let Some(existing) = self.same_audio(state, &fingerprint, &metadata) {
                 existing
             } else {
                 let id = format!("local-{}", Uuid::new_v4().simple());

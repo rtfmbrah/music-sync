@@ -18,6 +18,9 @@ use super::acquire::track;
 
 const EXTENSIONS: &[&str] = &["opus", "m4a", "mp3", "flac", "ogg", "aac", "wav"];
 
+/// The folder in the library where the owner drops music for a sync to take in.
+pub const INCOMING_FOLDER: &str = "Incoming";
+
 /// A plain playlist file name inside the playlist folder. `.m3u8` files written by earlier
 /// versions are accepted too, so they can still be removed.
 pub(super) fn playlist_file(folder: &Path, file: &str) -> Result<PathBuf> {
@@ -240,6 +243,45 @@ impl LibraryFiles for Media {
         }
         Ok(())
     }
+
+    fn incoming(&self) -> Result<Option<PathBuf>> {
+        let folder = self.roots().music.join(INCOMING_FOLDER);
+        fs::create_dir_all(&folder).map_err(|_| Error::Storage)?;
+        // Navidrome skips a folder that holds this file, so dropped music is not listed twice.
+        let ignore = folder.join(".ndignore");
+        if !ignore.exists() {
+            fs::write(&ignore, "").map_err(|_| Error::Storage)?;
+        }
+        Ok(Some(folder.canonicalize().map_err(|_| Error::Storage)?))
+    }
+
+    fn remove_incoming(&self, file: &Path) -> Result<()> {
+        let folder = self
+            .roots()
+            .music
+            .join(INCOMING_FOLDER)
+            .canonicalize()
+            .map_err(|_| Error::NotFound)?;
+        let kind = fs::symlink_metadata(file).map_err(|_| Error::NotFound)?;
+        let file = file.canonicalize().map_err(|_| Error::NotFound)?;
+        if !kind.is_file() || !file.starts_with(&folder) || file == folder {
+            return Err(Error::Invalid);
+        }
+        fs::remove_file(&file).map_err(|_| Error::Storage)?;
+        // Lyrics beside the audio file belong to it.
+        let lyrics = file.with_extension("lrc");
+        if fs::symlink_metadata(&lyrics).is_ok_and(|kind| kind.is_file()) {
+            let _ = fs::remove_file(lyrics);
+        }
+        let mut parent = file.parent();
+        while let Some(directory) = parent.filter(|directory| *directory != folder) {
+            if fs::remove_dir(directory).is_err() {
+                break;
+            }
+            parent = directory.parent();
+        }
+        Ok(())
+    }
 }
 
 impl Media {
@@ -287,8 +329,54 @@ impl Media {
 
 #[cfg(test)]
 mod tests {
-    use super::playlist_file;
-    use std::path::Path;
+    use super::{INCOMING_FOLDER, playlist_file};
+    use crate::local::{Media, Tools};
+    use music_sync_app::ports::{Error, LibraryFiles};
+    use std::{fs, path::Path};
+
+    #[test]
+    fn the_incoming_folder_is_hidden_from_navidrome_and_gives_up_only_its_own_files() {
+        let scratch = tempfile::tempdir().unwrap();
+        let music = scratch.path().join("music");
+        let tool = || "/nonexistent/tool".into();
+        let tools = Tools {
+            yt_dlp: tool(),
+            ffmpeg: tool(),
+            ffprobe: tool(),
+            fpcalc: tool(),
+        };
+        let media = Media::new(
+            tools,
+            None,
+            &music,
+            None,
+            scratch.path().join("covers"),
+            false,
+            false,
+        )
+        .unwrap();
+        let folder = media.incoming().unwrap().unwrap();
+        assert!(folder.ends_with(INCOMING_FOLDER));
+        assert!(folder.join(".ndignore").is_file());
+
+        let album = folder.join("Some album");
+        fs::create_dir_all(&album).unwrap();
+        fs::write(album.join("song.mp3"), b"audio").unwrap();
+        fs::write(album.join("song.lrc"), b"[00:01.00] La").unwrap();
+        fs::write(album.join("other.mp3"), b"audio").unwrap();
+        media.remove_incoming(&album.join("song.mp3")).unwrap();
+        assert!(!album.join("song.lrc").exists(), "its lyrics go with it");
+        assert!(album.join("other.mp3").exists());
+        media.remove_incoming(&album.join("other.mp3")).unwrap();
+        assert!(!album.exists(), "an emptied folder is tidied up");
+        assert!(folder.join(".ndignore").is_file());
+
+        let outside = music.join("Tracks.mp3");
+        fs::write(&outside, b"audio").unwrap();
+        assert_eq!(media.remove_incoming(&outside), Err(Error::Invalid));
+        assert_eq!(media.remove_incoming(&folder), Err(Error::Invalid));
+        assert!(outside.exists());
+    }
 
     #[test]
     fn playlist_files_stay_plain_names_inside_the_playlist_folder() {

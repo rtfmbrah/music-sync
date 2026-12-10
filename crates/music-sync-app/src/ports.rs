@@ -244,6 +244,17 @@ pub trait LibraryFiles: Send + Sync {
     fn remove_playlist(&self, _file: &str) -> Result<()> {
         Ok(())
     }
+    /// The Incoming folder of the library in use, where the owner drops music for the
+    /// library. It is created when missing, and hidden from media servers. `None` where the
+    /// library has no such folder.
+    fn incoming(&self) -> Result<Option<PathBuf>> {
+        Ok(None)
+    }
+    /// Removes a file from the Incoming folder, with its lyrics beside it, and folders that
+    /// became empty. A path outside the folder is refused.
+    fn remove_incoming(&self, _file: &Path) -> Result<()> {
+        Err(Error::Invalid)
+    }
 }
 
 pub trait PlaylistTarget: Send + Sync {

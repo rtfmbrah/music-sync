@@ -9,7 +9,6 @@ import LibraryView from "./views/LibraryView.vue"
 import JobsView from "./views/JobsView.vue"
 import CandidatesView from "./views/CandidatesView.vue"
 import SettingsView from "./views/SettingsView.vue"
-import ImportView from "./views/ImportView.vue"
 import { locale } from "./lib/i18n"
 import { initAppearance } from "./lib/appearance"
 
@@ -20,7 +19,6 @@ const router = createRouter({
     { path: "/sources", component: SourcesView },
     { path: "/sources/:id", component: PlaylistView },
     { path: "/library", component: LibraryView },
-    { path: "/import", component: ImportView },
     { path: "/jobs", component: JobsView },
     { path: "/review", component: CandidatesView },
     { path: "/settings", component: SettingsView },

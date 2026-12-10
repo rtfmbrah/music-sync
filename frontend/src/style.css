@@ -416,6 +416,7 @@ a.record-title:hover { text-decoration: underline; }
 .settings-list dd[data-problem], .settings-list dd[data-problem] svg { color: var(--destructive); }
 .terminal-command { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .375rem .375rem .375rem .75rem; margin-top: .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
 .terminal-command code { font-size: .85rem; }
+.incoming-actions { margin-top: .75rem; }
 
 .sync-log-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 .sync-log-status { color: var(--muted-foreground); margin: 0; }
@@ -424,16 +425,6 @@ a.record-title:hover { text-decoration: underline; }
 .sync-log-output pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sync-log-output p { color: var(--muted-foreground); margin: 0; }
 
-.import-form { display: grid; gap: 1rem; max-width: 40rem; margin-bottom: 2.5rem; }
-.import-form .page-actions { justify-content: flex-start; }
-.import-report { max-width: 46rem; }
-.import-report > .page-description { margin: 0 0 .75rem; }
-.import-problems { margin-top: 2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-.import-problems summary { padding: .75rem .875rem; font-weight: 600; }
-.import-problems ul { max-height: 24rem; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--border); }
-.import-problems li { display: grid; gap: .125rem; padding: .625rem .875rem; font-size: .85rem; }
-.import-problems li + li { border-top: 1px solid var(--border); }
-.import-problems span { color: var(--muted-foreground); }
 
 @media (max-width: 920px) {
   .app-shell { padding-inline-start: 0; }
@@ -563,7 +554,6 @@ a.record-title:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
-.import-report > .section { margin-top: 2rem; }
 
 /* Folder picker: the path stays editable; Browse opens the service's own file system. */
 .folder-picker { display: flex; gap: .5rem; width: 100%; }

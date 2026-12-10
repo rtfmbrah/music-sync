@@ -211,35 +211,28 @@ fn local_web_api_shares_cli_state_and_enforces_origin() {
     let library = call("GET", "/api/settings/library", "");
     assert!(library.starts_with("HTTP/1.1 200"), "{library}");
     assert!(library.contains("state/Music"));
-    for (method, path, body) in [
-        (
-            "PUT",
-            "/api/settings/library",
-            r#"{"path":"relative/library"}"#,
-        ),
-        (
-            "POST",
-            "/api/import",
-            r#"{"folder":"relative/folder","dry_run":true}"#,
-        ),
-    ] {
-        let response = call(method, path, body);
-        assert!(response.starts_with("HTTP/1.1 400"), "{path}: {response}");
-    }
-    let missing = sandbox.dir.path().join("missing");
+    assert!(library.contains(r#""incoming":"#), "{library}");
     let response = call(
-        "POST",
-        "/api/import",
-        &format!(r#"{{"folder":"{}","dry_run":true}}"#, missing.display()),
+        "PUT",
+        "/api/settings/library",
+        r#"{"path":"relative/library"}"#,
     );
+    assert!(response.starts_with("HTTP/1.1 400"), "{response}");
+    // An empty Incoming folder is checked as a job of its own, which finds nothing to take.
+    let response = call("POST", "/api/library/incoming", "");
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-    // The job ID returns as soon as the job starts; it finishes in the background.
     let finished = (0..40).any(|_| {
         thread::sleep(Duration::from_millis(100));
-        call("GET", "/api/jobs", "").contains("Import stopped")
+        call("GET", "/api/jobs", "").contains("The Incoming folder holds no music")
     });
-    assert!(finished, "the import job reports the missing folder");
-    assert!(call("GET", "/api/import", "").contains(r#""dry_run":true"#));
+    assert!(finished, "the job reports the empty folder");
+    assert!(
+        sandbox
+            .dir
+            .path()
+            .join("state/Music/Incoming/.ndignore")
+            .is_file()
+    );
 
     // The folder picker browses the machine that runs the service.
     let root = sandbox.dir.path();

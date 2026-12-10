@@ -1,6 +1,6 @@
 import { createRequire } from "node:module"
 import { expect, test, type Page } from "@playwright/test"
-import type { Asset, Candidate, ImportReport, Job, Metadata, Playlist, PlaylistEditEntry, Source, SourceInput } from "../src/lib/api"
+import type { Asset, Candidate, Job, Metadata, Playlist, PlaylistEditEntry, Source, SourceInput } from "../src/lib/api"
 
 const require = createRequire(import.meta.url)
 const coverUrl = "/api/library/AAAAAAA0001/cover?v=1"
@@ -21,18 +21,10 @@ const upstream = [
   { id: "source-b", track_id: "BBBBBBB0002", title: "Evening Edit" },
 ]
 
-const plannedImport: ImportReport = {
-  folder: "/srv/music", dry_run: true, audio_files: 1204, recordings: 812, imported: 640, already_in_library: 172,
-  duplicates: 392, without_id: 37, metadata_refresh: 603,
-  playlists: [{ name: "road trip", entries: 48, matched: 46, missing: 2, action: "Creates a local playlist" }],
-  problems: [{ path: "/srv/music/Daily/cut [youtube-AAAAAAA0001].m4a", reason: "Shorter than another copy; likely incomplete" }],
-}
-
 async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boolean; duplicates?: boolean; suspectCount?: number; history?: boolean; interval?: number; groupedCandidates?: boolean; local?: boolean; lyrics?: string; collage?: string[]; steps?: boolean; artist?: string; deleted?: boolean; cookiesRejected?: boolean } = {}) {
   let sources: Source[] = [{ id: 1, name: "Abendmix", kind: "playlist", url: "https://music.youtube.com/playlist?list=PLsynthetic" }]
   if (options.local) sources.push({ id: 7, name: "Road Trip", kind: "local", url: "/srv/music/_playlists/Road Trip.m3u", tracks: 2, missing: 0 })
-  let importReport: ImportReport | null = null
-  let finishImport = false
+  let finishIncoming = false
   let libraryPath = "/srv/music-sync/library"
   let jobs: Job[] = options.history ? [{ id: 3, status: "complete" }] : []
   if (options.steps) jobs = [{
@@ -91,15 +83,11 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     }
     if (path === "/api/sources/7/playlist")
       return route.fulfill({ json: { upstream: baseline, effective: baseline, has_overlay: false, revision: "local" } })
-    if (path === "/api/import") {
-      if (method === "POST") {
-        writes.push(request.postDataJSON())
-        jobs = [{ id: 9, kind: "import", status: "running", phase: "scan", current: 0, total: 0 }]
-        finishImport = true
-        return route.fulfill({ json: { id: 9 } })
-      }
-      // The service answers JSON null before the first import.
-      return route.fulfill({ contentType: "application/json", body: JSON.stringify(importReport) })
+    if (path === "/api/library/incoming" && method === "POST") {
+      writes.push("take-incoming")
+      jobs = [{ id: 9, kind: "import", status: "running", phase: "scan", current: 0, total: 0 }]
+      finishIncoming = true
+      return route.fulfill({ json: { id: 9 } })
     }
     if (path === "/api/settings/library") {
       if (method === "PUT") {
@@ -108,7 +96,7 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
         jobs = [{ id: 10, kind: "library", status: "complete", message: "Library now at the new folder." }]
         return route.fulfill({ json: { id: 10 } })
       }
-      return route.fulfill({ json: { path: libraryPath } })
+      return route.fulfill({ json: { path: libraryPath, incoming: `${libraryPath}/Incoming` } })
     }
     if (path === "/api/sources/1/playlist") {
       if (method === "DELETE") {
@@ -191,11 +179,10 @@ async function mockApi(page: Page, options: { noCookies?: boolean; stale?: boole
     if (path === "/api/jobs") {
       if (method === "DELETE") { writes.push("cleared-history"); jobs = jobs.filter(job => job.status === "running"); return noContent() }
       const current = jobs
-      if (finishImport) {
-        // The import job is seen running once, then finishes with a report.
-        finishImport = false
-        jobs = [{ id: 9, kind: "import", status: "partial", phase: "finished", message: "Import plan: 1204 audio files." }]
-        importReport = plannedImport
+      if (finishIncoming) {
+        // The job is seen running once, then finishes.
+        finishIncoming = false
+        jobs = [{ id: 9, kind: "import", status: "complete", phase: "finished", message: "Incoming folder: 2 added" }]
       }
       return route.fulfill({ json: current })
     }
@@ -759,7 +746,7 @@ test("keeps navigation in reach through route changes and resizing", async ({ pa
   await mockApi(page)
   for (const width of [1280, 800, 390, 260]) {
     await page.setViewportSize({ width, height: 480 })
-    for (const path of ["sources", "sources/1", "library", "import", "jobs", "review", "settings"]) {
+    for (const path of ["sources", "sources/1", "library", "jobs", "review", "settings"]) {
       await page.goto(`/#/${path}`)
       await page.locator("main").evaluate(el => { el.style.minHeight = "1400px" })
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
@@ -967,39 +954,19 @@ test("ignores a stale schedule poll after saving and retains save errors", async
   await expect(page.getByLabel("Enable automatic sync")).toBeChecked()
 })
 
-test("previews an import of a folder and shows what would happen", async ({ page }) => {
+test("checks the Incoming folder inside the library on request", async ({ page }) => {
   const writes = await mockApi(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/#/import")
-  await expect(page.getByText("No import yet")).toBeVisible()
-  const folder = page.getByLabel("Music folder")
-  await folder.fill("srv/music")
-  await page.getByRole("button", { name: "Preview" }).click()
-  await expect(page.getByText("Enter an absolute path, for example /srv/music.")).toBeVisible()
-  await expect(folder).toHaveAttribute("aria-invalid", "true")
-  expect(writes).toHaveLength(0)
-
-  await folder.fill("/srv/music")
-  await page.getByRole("button", { name: "Preview" }).click()
-  expect(writes).toContainEqual({ folder: "/srv/music", dry_run: true })
-  await expect(page.getByText("Import preview started")).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Latest import preview" })).toBeVisible({ timeout: 8000 })
-  const summary = page.getByRole("region", { name: "Latest import preview" })
-  await expect(summary.getByText("1,204")).toBeVisible()
-  await expect(summary.getByText("To import")).toBeVisible()
-  await expect(summary.getByText("46 of 48 entries matched, 2 missing")).toBeVisible()
-  await expect(summary.getByText("Creates a local playlist")).toBeVisible()
-  const notes = summary.getByText("1 note")
-  await notes.focus()
-  await page.keyboard.press("Enter")
-  await expect(summary.getByText("Shorter than another copy; likely incomplete")).toBeVisible()
+  await page.goto("/#/settings")
+  const section = page.getByRole("region", { name: "Incoming folder" })
+  await expect(section.getByText("/srv/music-sync/library/Incoming")).toBeVisible()
+  await section.getByRole("button", { name: "Check now" }).click()
+  expect(writes).toContain("take-incoming")
+  await expect(page.getByText("Checking the Incoming folder")).toBeVisible()
   await page.getByRole("navigation").getByRole("link", { name: "Activity" }).click()
-  await expect(page.getByRole("main").getByText("Import", { exact: true })).toBeVisible()
-
-  await page.goto("/#/import")
-  await expect(page.getByLabel("Music folder")).toHaveValue("/srv/music")
-  await page.getByRole("button", { name: "Import", exact: true }).click()
-  expect(writes).toContainEqual({ folder: "/srv/music", dry_run: false })
+  await expect(page.getByRole("main").getByText("Incoming folder", { exact: true })).toBeVisible()
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Import" })).toHaveCount(0)
+  await page.goto("/#/settings")
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.addScriptTag({ path: require.resolve("axe-core") })
   const violations = await page.evaluate(async () => {
@@ -1054,10 +1021,10 @@ async function axeViolations(page: Page) {
   })
 }
 
-test("browses the service's folders to choose an import folder", async ({ page }) => {
+test("browses the service's folders to choose a library folder", async ({ page }) => {
   const writes = await mockApi(page)
-  await page.goto("/#/import")
-  const field = page.getByLabel("Music folder")
+  await page.goto("/#/settings")
+  const field = page.getByRole("textbox", { name: "Library folder" })
   await field.fill("/srv/music/new-batch")
   await page.getByRole("button", { name: "Browse" }).click()
   const dialog = page.getByRole("dialog", { name: "Choose a folder" })
@@ -1090,8 +1057,9 @@ test("browses the service's folders to choose an import folder", async ({ page }
   await dialog.getByRole("button", { name: "Use this folder" }).click()
   await expect(dialog).toBeHidden()
   await expect(field).toHaveValue("/srv/music")
-  await page.getByRole("button", { name: "Preview" }).click()
-  expect(writes).toContainEqual({ folder: "/srv/music", dry_run: true })
+  await page.getByRole("main").getByRole("button", { name: "Move library" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Move library" }).click()
+  expect(writes).toContainEqual({ path: "/srv/music" })
 })
 
 test("saves pasted or uploaded cookies without showing them again", async ({ page }) => {

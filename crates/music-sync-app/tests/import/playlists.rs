@@ -8,7 +8,7 @@ use music_sync_app::{
 };
 use music_sync_core::{Kind, Metadata};
 
-use super::support::{A, B, C, audio, file, fixture, folder, playlist, print};
+use super::support::{A, B, C, audio, file, fixture, playlist, print};
 
 #[test]
 fn every_playlist_is_kept_as_a_file_for_navidrome_and_follows_each_change() {
@@ -43,14 +43,7 @@ fn every_playlist_is_kept_as_a_file_for_navidrome_and_follows_each_change() {
         )],
         ..ImportScan::default()
     });
-    let report = f.app.import_library(folder(), true).unwrap();
-    assert_eq!(report.playlists.len(), 1);
-    assert!(
-        f.files.playlists.lock().unwrap().is_empty(),
-        "a dry run writes nothing"
-    );
-
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     let written = |name: &str| f.files.playlists.lock().unwrap().get(name).cloned();
     let a = format!("../Tracks/{A}.aac");
     let b = format!("../Tracks/{B}.aac");
@@ -107,7 +100,7 @@ fn a_playlist_file_that_cannot_be_written_is_named_in_the_sync_log() {
         ..ImportScan::default()
     });
     *f.files.fail_playlists.lock().unwrap() = true;
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     assert!(f.state().playlist_files.is_empty());
     assert_eq!(
         *f.log.0.lock().unwrap(),
@@ -189,7 +182,7 @@ fn playlists_become_local_playlists_unless_a_youtube_source_has_their_name() {
         ],
         ..ImportScan::default()
     });
-    let report = f.app.import_library(folder(), false).unwrap();
+    let report = f.app.scan_incoming().unwrap();
     let actions: BTreeMap<_, _> = report
         .playlists
         .iter()
@@ -256,7 +249,7 @@ fn importing_a_playlist_again_updates_it_and_keeps_edits() {
         )],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     let id = *f.state().sources.keys().next().unwrap();
     let first = f.state().sources[&id].upstream.clone();
     // The owner hides B locally; a later import adds C and keeps A's occurrence.
@@ -271,7 +264,7 @@ fn importing_a_playlist_again_updates_it_and_keeps_edits() {
         )],
         ..ImportScan::default()
     });
-    let report = f.app.import_library(folder(), false).unwrap();
+    let report = f.app.scan_incoming().unwrap();
     assert_eq!(
         report.playlists[0].action,
         format!("Updates local playlist #{id}")
@@ -309,7 +302,7 @@ fn local_playlists_sync_without_youtube_and_download_only_missing_video_ids() {
         )],
         ..ImportScan::default()
     });
-    f.app.import_library(folder(), false).unwrap();
+    f.app.scan_incoming().unwrap();
     f.media.inspected.lock().unwrap().insert(
         C.into(),
         Ok(Recording {
@@ -343,4 +336,55 @@ fn local_playlists_sync_without_youtube_and_download_only_missing_video_ids() {
         .map(|e| e.track_id.clone())
         .collect();
     assert_eq!(tracks, [local_id, A.to_owned()]);
+}
+
+#[test]
+fn an_older_copy_of_a_playlist_leaves_the_folder_with_the_newer_one() {
+    let f = fixture();
+    let a = "/srv/music/a [youtube-cTpvirQ-hPA].m4a";
+    let b = "/srv/music/b [youtube-eOA5-AsRKC0].m4a";
+    f.scan(ImportScan {
+        files: vec![
+            audio(a, "aac", 128, 200, Some(A), "A"),
+            audio(b, "aac", 128, 200, Some(B), "B"),
+        ],
+        playlists: vec![
+            playlist(
+                "/srv/music/backup/Road Trip.m3u",
+                "Road Trip",
+                1,
+                vec![file(a)],
+            ),
+            playlist(
+                "/srv/music/Road Trip.m3u",
+                "Road Trip",
+                2,
+                vec![file(a), file(b)],
+            ),
+        ],
+        ..ImportScan::default()
+    });
+    let report = f.app.scan_incoming().unwrap();
+    assert_eq!(report.playlists.len(), 1);
+    assert!(
+        report.problems[0]
+            .reason
+            .starts_with("Older copy of playlist Road Trip")
+    );
+    let taken = f.files.taken.lock().unwrap().clone();
+    for path in [
+        "/srv/music/backup/Road Trip.m3u",
+        "/srv/music/Road Trip.m3u",
+    ] {
+        assert!(
+            taken
+                .iter()
+                .any(|p| p.as_path() == std::path::Path::new(path)),
+            "{path}"
+        );
+    }
+    // A later pass finds nothing left that could undo the newer copy.
+    let source = *f.state().sources.keys().next().unwrap();
+    f.app.scan_incoming().unwrap();
+    assert_eq!(f.state().sources[&source].effective.len(), 2);
 }

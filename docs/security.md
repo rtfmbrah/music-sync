@@ -32,7 +32,7 @@ The YouTube Music web API client sends no cookies and no `Authorization` or acco
 
 `.github/workflows/image.yml` builds the image on every push to `main` and on manual dispatch, then pushes it to GitHub Container Registry. Every action is pinned by commit SHA. The workflow's default permission is `contents: read`, and the job uses `GITHUB_TOKEN` with `packages: write` only. Checkout does not persist credentials.
 
-The image runs as UID 1000:1000. Compose sets the service's `user` to the Navidrome UID:GID so both containers can read the shared library. The compose file sets a read-only root filesystem, a tmpfs at `/tmp`, `cap_drop: ALL`, and `no-new-privileges`. Navidrome mounts the library read-only, and the optional import mount is read-only. The Docker build context is an allowlist (`.dockerignore`), so cookie and `.env` files are not copied into the image. `serve` stops on SIGTERM. A running sync stops with the process, and the store recovers it at the next start.
+The image runs as UID 1000:1000. Compose sets the service's `user` to the Navidrome UID:GID so both containers can read the shared library. The compose file sets a read-only root filesystem, a tmpfs at `/tmp`, `cap_drop: ALL`, and `no-new-privileges`. Navidrome mounts the library read-only. The Docker build context is an allowlist (`.dockerignore`), so cookie and `.env` files are not copied into the image. `serve` stops on SIGTERM. A running sync stops with the process, and the store recovers it at the next start.
 
 ## Logs and repository hygiene
 
@@ -42,7 +42,7 @@ The application writes a text sync log under the state directory. Keep useful pr
 
 The log is `<state dir>/sync.log` with mode `0600`, where the state directory is set by `MUSIC_SYNC_STATE_DIR`. The Web UI shows the path under **Settings → Sync log**. Use `tail -F <state dir>/sync.log` to follow rotation, or the journal of your service manager for service output. A configured cookie file indicates local file availability and private permissions. YouTube can still reject the session. The adapter classifies downloader errors separately from warnings and records cooldown on an explicit bot challenge.
 
-Import and library-folder reports list problems with local file paths. By default the web API is bound to loopback, so these reports are local only. In LAN mode they are visible to any peer on the local network (see Web API exposure and LAN mode). The folder picker reveals folder names on the service host to the UI through `GET /api/folders`. It follows no symbolic links, skips non-UTF-8 names, and never returns file contents.
+Take-in and library-folder reports list problems with local file paths. By default the web API is bound to loopback, so these reports are local only. In LAN mode they are visible to any peer on the local network (see Web API exposure and LAN mode). The folder picker reveals folder names on the service host to the UI through `GET /api/folders`. It follows no symbolic links, skips non-UTF-8 names, and never returns file contents.
 
 Clearing completed activity history is separate from log retention and sync state: it must leave the log file, catalog, and managed media untouched. Reject the clear request while the process lock indicates active work so a running sync cannot disappear from the activity view.
 
@@ -58,7 +58,7 @@ If a credential was exposed, revoke or rotate it first, remove it from tracked c
 
 Use a single sync writer/lock. Stage completed assets on the same filesystem but outside Navidrome's visible scan tree; validate/tag before atomic rename. Reconcile database records and files after interruption. Never delete local files automatically. Require complete playlist snapshots for membership removals and retain an auditable preview/history. Backups must cover database and managed files consistently; test restore before enabling unattended scheduling.
 
-Library import only reads the folder the owner selects and never changes it. Symbolic links are not followed and are reported. The library and staging directories are skipped when scanning, so a source folder that contains the library is not re-imported. Imported and moved files keep the permissions of their source files. Library moves copy before they remove, and old files are deleted only after the new library location is active.
+The take-in reads the library's Incoming folder. A file leaves that folder only after it is in the library, and removal is refused for anything outside the canonical Incoming folder. Symbolic links are not followed and are reported. The library and staging directories are skipped when scanning, so a source folder that contains the library is not re-imported. Imported and moved files keep the permissions of their source files. Library moves copy before they remove, and old files are deleted only after the new library location is active.
 
 The Deezer cover lookup is on by default and can be disabled with `MUSIC_SYNC_DEEZER=0`. It sends only the artist and title to api.deezer.com, uses no credentials, and downloaded cover images are accepted only from the allowlisted i.ytimg.com and Deezer CDN hosts, size-capped and type-checked. The LRCLIB lyrics lookup is also on by default (`MUSIC_SYNC_LRCLIB=0` disables it) and sends title, artist, album and duration to lrclib.net, with no credentials.
 

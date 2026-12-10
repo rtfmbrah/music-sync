@@ -21,7 +21,6 @@ use crate::{
 impl App {
     pub(super) fn import_playlist(
         state: &mut State,
-        dry_run: bool,
         list: &ImportPlaylist,
         key: &str,
         mapped: &HashMap<&Path, String>,
@@ -57,15 +56,11 @@ impl App {
             }
             Some(source) => {
                 result.action = format!("Updates local playlist #{}", source.id);
-                if !dry_run {
-                    let entries =
-                        playlist::align(&source.upstream, &tracks, || occurrence("import"));
-                    source.upstream = entries;
-                    source.effective = playlist::merge(&source.upstream, &source.overlay);
-                    source.revision += 1;
-                }
+                let entries = playlist::align(&source.upstream, &tracks, || occurrence("import"));
+                source.upstream = entries;
+                source.effective = playlist::merge(&source.upstream, &source.overlay);
+                source.revision += 1;
             }
-            None if dry_run => result.action = "Creates a local playlist".into(),
             None => {
                 let id = state.allocate();
                 let upstream = playlist::align(&[], &tracks, || occurrence("import"));
@@ -114,22 +109,36 @@ fn local_source(
     }
 }
 
+/// What a pass over the Incoming folder did, in a few words.
+pub(super) fn incoming_summary(report: &ImportReport) -> String {
+    let mut parts = vec![format!("{} added", report.imported)];
+    if report.already_in_library > 0 {
+        parts.push(format!(
+            "{} already in the library",
+            report.already_in_library
+        ));
+    }
+    if !report.playlists.is_empty() {
+        parts.push(crate::count(
+            report.playlists.len(),
+            "playlist",
+            "playlists",
+        ));
+    }
+    if !report.problems.is_empty() {
+        parts.push(crate::count(report.problems.len(), "problem", "problems"));
+    }
+    parts.join(", ")
+}
+
 pub(super) fn summary(report: &ImportReport) -> String {
-    let lead = if report.dry_run {
-        "Import plan"
-    } else {
-        "Import finished"
-    };
+    let lead = "Incoming folder";
     format!(
         "{lead}: {} audio files, {} recordings, {} {}, {} already in the library, {} duplicates, {} playlists, {} problems.",
         report.audio_files,
         report.recordings,
         report.imported,
-        if report.dry_run {
-            "to import"
-        } else {
-            "imported"
-        },
+        "added",
         report.already_in_library,
         report.duplicates,
         report.playlists.len(),

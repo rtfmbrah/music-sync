@@ -33,8 +33,8 @@ use review::{
     review, search_replacements, upload_replacement,
 };
 use settings::{
-    clear_jobs, import, import_report, jobs, library_dir, list_folders, move_library, save_cookies,
-    schedule, set_schedule, status, sync, sync_log,
+    clear_jobs, jobs, library_dir, list_folders, move_library, save_cookies, schedule,
+    set_schedule, status, sync, sync_log, take_incoming,
 };
 use sources::{
     accept_remote, accept_snapshot, add_source, edit_playlist, playlist, remove_source,
@@ -168,7 +168,7 @@ fn router(state: Web) -> Router {
         .route("/api/settings/library", get(library_dir).put(move_library))
         .route("/api/settings/cookies", put(save_cookies))
         .route("/api/folders", get(list_folders))
-        .route("/api/import", get(import_report).post(import))
+        .route("/api/library/incoming", post(take_incoming))
         .route("/api/candidates", get(candidates))
         .route("/api/review", get(review))
         .route("/api/review/:track/replacement", post(replace_track))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { m } from "@/lib/i18n"
-import { Activity, CircleHelp, FolderInput, LibraryBig, ListMusic, Settings2 } from "@lucide/vue"
+import { Activity, CircleHelp, LibraryBig, ListMusic, Settings2 } from "@lucide/vue"
 import { nextTick, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import { Button } from "@/components/ui/button"
@@ -15,7 +15,6 @@ import { provideWorkspace } from "@/lib/workspace"
 const navigation = [
   { to: "/sources", text: m.sources, icon: ListMusic },
   { to: "/library", text: m.library, icon: LibraryBig },
-  { to: "/import", text: m.import, icon: FolderInput },
   { to: "/jobs", text: m.activity, icon: Activity },
   { to: "/review", text: m.review, icon: CircleHelp },
   { to: "/settings", text: m.settings, icon: Settings2 },

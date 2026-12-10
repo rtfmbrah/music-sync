@@ -92,7 +92,8 @@ pub(super) struct LibraryInput {
 }
 
 pub(super) async fn library_dir(State(web): State<Web>) -> Response {
-    work(move || Ok(json!({"path": web.app.library_dir()}))).await
+    work(move || Ok(json!({"path": web.app.library_dir(), "incoming": web.app.incoming_dir()?})))
+        .await
 }
 
 pub(super) async fn move_library(
@@ -149,17 +150,7 @@ pub(super) async fn save_cookies(
     }
 }
 
-#[derive(Deserialize)]
-pub(super) struct ImportInput {
-    folder: PathBuf,
-    #[serde(default)]
-    dry_run: bool,
-}
-
-pub(super) async fn import(State(web): State<Web>, Json(input): Json<ImportInput>) -> Response {
-    work(move || Ok(json!({"id": web.app.queue_import(input.folder, input.dry_run)?}))).await
-}
-
-pub(super) async fn import_report(State(web): State<Web>) -> Response {
-    work(move || Ok(json!(web.app.snapshot()?.import_report))).await
+/// Takes in the Incoming folder now, without waiting for the next sync.
+pub(super) async fn take_incoming(State(web): State<Web>) -> Response {
+    work(move || Ok(json!({"id": web.app.queue_incoming()?}))).await
 }
