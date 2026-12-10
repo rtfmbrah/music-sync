@@ -23,7 +23,7 @@ The local Playlist A run on 2026-12-07 enumerated 437 entries and acquired one t
 
 Manual user acceptance for the English web UI. Use local disposable state and generate ordinary sync activity; no live provider or remote service is required.
 
-1. Open **Settings → Sync log** while the local service is running. Confirm the recent log lines appear and the configured log file path is shown.
+1. Open **Settings → Sync** (`/settings/sync`) while the local service is running. Confirm the recent log lines appear and the configured log file path is shown.
 2. Generate enough log activity to exceed the display limit. Confirm the panel stays bounded and shows recent lines, while the path remains available to inspect the complete file.
 3. Leave the panel open during sync activity. Confirm it refreshes automatically with new lines.
 4. Select **Pause** and generate more activity. Confirm the displayed lines stop changing while paused. Select **Resume** and confirm refreshing continues and new lines appear.
