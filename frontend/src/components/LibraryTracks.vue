@@ -6,6 +6,7 @@ import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from
 import LibraryItem from "@/components/LibraryItem.vue"
 import type { Asset } from "@/lib/api"
 import { trackRows, type TrackSort } from "@/lib/library"
+import { glideTo } from "@/lib/scroll"
 
 /**
  * Every track in one list, sorted by a field and grouped by its first letter. Only the rows on
@@ -73,7 +74,9 @@ function place(item: VirtualItem) {
 }
 
 function jump(index: number) {
-  virtualizer.value.scrollToIndex(index, { align: "start" })
+  const target = virtualizer.value.getOffsetForIndex(index, "start")
+  if (target) glideTo(target[0])
+  else virtualizer.value.scrollToIndex(index, { align: "start" })
 }
 
 onMounted(measure)

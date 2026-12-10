@@ -611,7 +611,7 @@ test("saves and validates automatic sync settings", async ({ page }) => {
   await page.goto("/#/settings")
   await page.getByLabel("Enable automatic sync").check()
   await page.getByLabel("Sync every").fill("31")
-  await page.getByLabel("Interval unit").selectOption("86400")
+  await chooseUnit(page, "Days")
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByLabel("Sync every")).toHaveAccessibleDescription(/between 1 minute and 30 days/)
   await page.getByLabel("Sync every").fill("2")
@@ -869,13 +869,13 @@ test("ignores a stale schedule poll after saving and retains save errors", async
   await page.goto("/#/settings")
   await expect(page.getByLabel("Sync every")).toHaveValue("1")
   await page.getByLabel("Sync every").fill("31")
-  await page.getByLabel("Interval unit").selectOption("86400")
+  await chooseUnit(page, "Days")
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByLabel("Sync every")).toHaveAccessibleDescription(/between 1 minute and 30 days/)
   await page.clock.fastForward(30_000)
   await expect.poll(() => reads).toBe(2)
   await page.getByLabel("Sync every").fill("2")
-  await page.getByLabel("Interval unit").selectOption("3600")
+  await chooseUnit(page, "Hours")
   await page.getByLabel("Enable automatic sync").check()
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText(/Next run:/)).toBeVisible()
@@ -956,6 +956,11 @@ test("moves the library folder only after validation and confirmation", async ({
   await expect(input).toHaveValue("/srv/music")
   await expect(move).toBeDisabled()
 })
+
+async function chooseUnit(page: Page, unit: string) {
+  await page.getByRole("combobox", { name: "Interval unit" }).click()
+  await page.getByRole("option", { name: unit }).click()
+}
 
 async function axeViolations(page: Page) {
   await page.addScriptTag({ path: require.resolve("axe-core") })
@@ -1132,7 +1137,8 @@ test("lists every track under its first letter and sorts by another field", asyn
   await expect(list.getByRole("heading")).toHaveText(["A", "E", "Z", "#"])
   await expect(list.locator(".record-title")).toHaveText(["apple tree", "Éclair", "Zebra Crossing", "99 Problems"])
 
-  await page.getByLabel("Sort by").selectOption("artist")
+  await page.getByRole("combobox", { name: "Sort by" }).click()
+  await page.getByRole("option", { name: "Artist" }).click()
   await expect(list.getByRole("heading")).toHaveText(["A", "B", "Z"])
   await expect(list.locator(".record-title")).toHaveText(["99 Problems", "Éclair", "Zebra Crossing", "apple tree"])
 
@@ -1141,7 +1147,7 @@ test("lists every track under its first letter and sorts by another field", asyn
   await expect(list.locator(".record-title")).toHaveText(["Éclair"])
 
   await page.reload()
-  await expect(page.getByLabel("Sort by")).toHaveValue("artist")
+  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveText("Artist")
   await expect(page.getByRole("button", { name: "Tracks" })).toHaveAttribute("aria-pressed", "true")
 })
 
@@ -1214,4 +1220,20 @@ test("switches to a long album list at once and adds the rest in steps", async (
   expect(await page.locator("details.album").last().locator("img").count()).toBe(0)
   await page.locator("details.album").last().scrollIntoViewIfNeeded()
   await expect(page.locator("details.album").last().locator("img")).toHaveCount(1)
+})
+
+test("folds a review section away and keeps it folded", async ({ page }) => {
+  await mockApi(page, { groupedCandidates: true })
+  await page.goto("/#/review")
+  const toggle = page.getByRole("button", { name: /^To decide/ })
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  const card = page.locator(".review-card").filter({ hasText: "Morning Cut" })
+  await expect(card).toBeVisible()
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(card).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole("button", { name: /^To decide/ })).toHaveAttribute("aria-expanded", "false")
+  await page.getByRole("button", { name: /^To decide/ }).press("Enter")
+  await expect(card).toBeVisible()
 })

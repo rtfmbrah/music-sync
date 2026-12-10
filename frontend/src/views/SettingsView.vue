@@ -16,6 +16,7 @@ import SyncLog from "@/components/SyncLog.vue"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useWorkspace } from "@/lib/workspace"
 
 const { status, loading, jobs, activeJob, refresh, refreshJobs, report, fail } = useWorkspace()
@@ -185,10 +186,15 @@ async function copy(value: string, success: string, unavailable: string) {
             @input="intervalEdited = true; scheduleEdited = true" />
         </Field>
         <Field>
-          <FieldLabel for="schedule-unit">{{ m.scheduleUnit }}</FieldLabel>
-          <select id="schedule-unit" v-model.number="unit" name="schedule-unit" class="select" @change="intervalEdited = true; scheduleEdited = true">
-            <option :value="60">{{ m.minutes }}</option><option :value="3600">{{ m.hours }}</option><option :value="86400">{{ m.days }}</option>
-          </select>
+          <FieldLabel id="schedule-unit-label">{{ m.scheduleUnit }}</FieldLabel>
+          <Select v-model="unit" name="schedule-unit" @update:model-value="intervalEdited = true; scheduleEdited = true">
+            <SelectTrigger id="schedule-unit" aria-labelledby="schedule-unit-label" class="min-w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="60">{{ m.minutes }}</SelectItem>
+              <SelectItem :value="3600">{{ m.hours }}</SelectItem>
+              <SelectItem :value="86400">{{ m.days }}</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
       </div>
       <FieldError v-if="scheduleError" id="schedule-error">{{ scheduleError }}</FieldError>

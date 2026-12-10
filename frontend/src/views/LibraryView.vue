@@ -14,7 +14,7 @@ import EmptyState from "@/components/EmptyState.vue"
 import PageHeader from "@/components/PageHeader.vue"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { Asset } from "@/lib/api"
@@ -45,7 +45,7 @@ function setView(value: unknown) {
   if (views.includes(value as View)) view.value = value as View
 }
 
-function setSort(value: string | undefined) {
+function setSort(value: unknown) {
   if (trackSorts.includes(value as TrackSort)) sort.value = value as TrackSort
 }
 
@@ -66,14 +66,17 @@ function edit(asset: Asset) {
       <Input id="library-search" v-model="query" type="search" name="search" autocomplete="off" :placeholder="m.librarySearchPlaceholder" />
     </Field></FieldGroup>
     <div class="library-tools-end">
-      <label v-if="view === 'tracks'" class="library-sort">
-        <span>{{ m.sortBy }}</span>
-        <NativeSelect :model-value="sort" name="sort" @update:model-value="setSort">
-          <option value="title">{{ m.title }}</option>
-          <option value="artist">{{ m.artist }}</option>
-          <option value="album">{{ m.album }}</option>
-        </NativeSelect>
-      </label>
+      <div v-if="view === 'tracks'" class="library-sort">
+        <span id="library-sort-label">{{ m.sortBy }}</span>
+        <Select :model-value="sort" name="sort" @update:model-value="setSort">
+          <SelectTrigger aria-labelledby="library-sort-label"><SelectValue /></SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem value="title">{{ m.title }}</SelectItem>
+            <SelectItem value="artist">{{ m.artist }}</SelectItem>
+            <SelectItem value="album">{{ m.album }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <ToggleGroup :model-value="view" variant="outline" type="single" :aria-label="m.libraryView" @update:model-value="setView">
         <ToggleGroupItem value="tracks" :aria-label="m.tracks"><Music aria-hidden="true" /> <span class="view-label">{{ m.tracks }}</span></ToggleGroupItem>
         <ToggleGroupItem value="albums" :aria-label="m.albums"><Disc3 aria-hidden="true" /> <span class="view-label">{{ m.albums }}</span></ToggleGroupItem>

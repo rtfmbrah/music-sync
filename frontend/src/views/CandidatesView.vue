@@ -6,6 +6,7 @@ import PageHeader from "@/components/PageHeader.vue"
 import PageNotice from "@/components/PageNotice.vue"
 import LoadingState from "@/components/LoadingState.vue"
 import { Button } from "@/components/ui/button"
+import CollapsibleSection from "@/components/CollapsibleSection.vue"
 import CoverArt from "@/components/CoverArt.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import ReplaceTrack from "@/components/ReplaceTrack.vue"
@@ -87,8 +88,7 @@ async function replacedBy(message: string) {
   <LoadingState v-if="!loaded" :count="4" :label="m.reviewLoading" />
   <EmptyState v-else-if="!groups.length && !error && !loadError" :title="m.noSuggestions" />
 
-  <section v-if="toDecide.length" class="activity-section" aria-labelledby="decide-title">
-    <h2 id="decide-title" class="section-title">{{ m.toDecide }}</h2>
+  <CollapsibleSection v-if="toDecide.length" :title="m.toDecide" :count="toDecide.length" storage-key="review-decide">
     <ul class="review-cards">
       <li v-for="group in toDecide" :key="group.track_id" class="review-card">
         <div class="review-original">
@@ -123,25 +123,23 @@ async function replacedBy(message: string) {
         </div>
       </li>
     </ul>
-  </section>
+  </CollapsibleSection>
 
-  <section v-if="noMatch.length" class="activity-section" aria-labelledby="missing-title">
-    <h2 id="missing-title" class="section-title">{{ m.noMatchSection }}</h2>
+  <CollapsibleSection v-if="noMatch.length" :title="m.noMatchSection" :count="noMatch.length" storage-key="review-missing">
     <ul class="record-list">
       <li v-for="group in noMatch" :key="group.track_id">
         <ReviewEntry :group="group" :playlists="playlists(group)" :busy="busy" :searching="searching === group.track_id"
           @use="use" @undo="undo" @search="searchAgain(group)" @replaced="replacedBy" />
       </li>
     </ul>
-  </section>
+  </CollapsibleSection>
 
-  <section v-if="replaced.length" class="activity-section" aria-labelledby="replaced-title">
-    <h2 id="replaced-title" class="section-title">{{ m.replacedSection }}</h2>
+  <CollapsibleSection v-if="replaced.length" :title="m.replacedSection" :count="replaced.length" storage-key="review-replaced">
     <ul class="record-list">
       <li v-for="group in replaced" :key="group.track_id">
         <ReviewEntry :group="group" :playlists="playlists(group)" :cover="coverOf(group)" :busy="busy" :searching="false"
           @use="use" @undo="undo" @replaced="replacedBy" />
       </li>
     </ul>
-  </section>
+  </CollapsibleSection>
 </template>
