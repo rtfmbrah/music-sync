@@ -11,6 +11,7 @@
 
 mod activity;
 mod covers;
+mod enrichment;
 mod pacing;
 mod playlists;
 mod releases;

@@ -7,7 +7,7 @@ use std::{
 };
 
 use music_sync_app::{
-    model::{Artwork, ListedTrack, Recording, ReleaseInfo, Snapshot},
+    model::{Artwork, ListedTrack, Loudness, Recording, ReleaseInfo, Snapshot},
     ports::{Acquirer, Error, Result},
 };
 use music_sync_core::{Metadata, video_id};
@@ -324,7 +324,7 @@ impl Acquirer for Media {
     }
 
     fn finds_lyrics(&self) -> bool {
-        self.lyrics.is_some()
+        self.lyrics.is_some() || self.music.is_some()
     }
 
     fn lyrics(&self, metadata: &Metadata) -> Result<Option<String>> {
@@ -332,6 +332,41 @@ impl Acquirer for Media {
             Some(lookup) => lookup.lookup(metadata),
             None => Ok(None),
         }
+    }
+
+    fn video_lyrics(&self, id: &str) -> Result<Option<String>> {
+        let Some(music) = &self.music else {
+            return Ok(None);
+        };
+        music
+            .lyrics(id)
+            .map_err(|error| self.failed("Reading lyrics from YouTube Music", id, error))
+    }
+
+    fn measures_loudness(&self) -> bool {
+        true
+    }
+
+    fn measure_loudness(&self, path: &str) -> Result<Option<Loudness>> {
+        let measured = self
+            .youtube
+            .loudness(&self.music_path(path)?)
+            .map_err(|error| self.failed("Measuring loudness of", path, error))?;
+        Ok(measured.map(|(integrated, true_peak)| Loudness {
+            integrated,
+            true_peak,
+        }))
+    }
+
+    fn write_loudness(&self, path: &str, loudness: Loudness) -> Result<bool> {
+        self.youtube
+            .write_gain(
+                &self.music_path(path)?,
+                &self.roots().staging,
+                loudness.integrated,
+                loudness.true_peak,
+            )
+            .map_err(|error| self.failed("Writing ReplayGain tags to", path, error))
     }
 
     fn track_file(&self, id: &str) -> Result<PathBuf> {

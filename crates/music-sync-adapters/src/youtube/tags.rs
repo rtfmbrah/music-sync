@@ -29,12 +29,79 @@ impl Youtube {
     ) -> Result<(), YoutubeError> {
         // Remuxing copies only the audio stream, so the cover is carried over explicitly.
         let cover = self.cover(path)?;
-        self.rewrite(path, stage, Some(metadata), cover.as_deref())
+        self.rewrite(path, stage, Some(metadata), cover.as_deref(), &[])
+    }
+
+    /// Integrated loudness in LUFS and true peak in dBTP after EBU R128, from `FFmpeg`'s
+    /// `ebur128` filter. `None` for a silent file.
+    pub fn loudness(&self, path: &Path) -> Result<Option<(f64, f64)>, YoutubeError> {
+        regular_file(path)?;
+        let path = path.canonicalize().map_err(|_| YoutubeError::Temporary)?;
+        let scratch = TempDir::new().map_err(|_| YoutubeError::Temporary)?;
+        let mut command = media_command(&self.ffmpeg, scratch.path());
+        command
+            .args([
+                "-nostdin",
+                "-hide_banner",
+                "-nostats",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-i",
+            ])
+            .arg(path)
+            // Per-frame values go to the verbose level, so only the summary is printed.
+            .args([
+                "-map",
+                "0:a:0",
+                "-af",
+                "ebur128=peak=true:framelog=verbose",
+                "-f",
+                "null",
+                "-",
+            ]);
+        let output = supervise(command, MEDIA_TIMEOUT)?;
+        parse_loudness(&String::from_utf8_lossy(&output.stderr))
+    }
+
+    /// Writes `ReplayGain` tags and keeps every other tag and the cover. Opus takes
+    /// `R128_TRACK_GAIN` against -23 LUFS, as RFC 7845 asks; Vorbis, FLAC and MP3 take
+    /// `REPLAYGAIN_TRACK_GAIN` against -18 LUFS and the peak. `false` for other formats:
+    /// `FFmpeg` writes MP4 tags it does not know only as keys other players ignore.
+    pub fn write_gain(
+        &self,
+        path: &Path,
+        stage: &Path,
+        integrated: f64,
+        true_peak: f64,
+    ) -> Result<bool, YoutubeError> {
+        let tags = match audio_extension(path) {
+            Some("opus") => {
+                // Q7.8 fixed point, as the Opus header's output gain.
+                let gain = ((-23.0 - integrated) * 256.0)
+                    .round()
+                    .clamp(-32768.0, 32767.0);
+                vec![("R128_TRACK_GAIN", format!("{gain:.0}"))]
+            }
+            Some("ogg" | "flac" | "mp3") => vec![
+                (
+                    "REPLAYGAIN_TRACK_GAIN",
+                    format!("{:+.2} dB", -18.0 - integrated),
+                ),
+                (
+                    "REPLAYGAIN_TRACK_PEAK",
+                    format!("{:.6}", 10_f64.powf(true_peak / 20.0)),
+                ),
+            ],
+            _ => return Ok(false),
+        };
+        let cover = self.cover(path)?;
+        self.rewrite(path, stage, None, cover.as_deref(), &tags)?;
+        Ok(true)
     }
 
     /// Embeds `cover` and keeps every tag of the file.
     pub fn embed_cover(&self, path: &Path, cover: &[u8], stage: &Path) -> Result<(), YoutubeError> {
-        self.rewrite(path, stage, None, Some(cover))
+        self.rewrite(path, stage, None, Some(cover), &[])
     }
 
     /// The cover embedded in an audio file, if it has one.
@@ -176,6 +243,7 @@ impl Youtube {
         stage: &Path,
         metadata: Option<&Track>,
         cover: Option<&[u8]>,
+        extra: &[(&str, String)],
     ) -> Result<(), YoutubeError> {
         let source_mode = regular_file(path)?.mode() & 0o777;
         let path = path.canonicalize().map_err(|_| YoutubeError::Temporary)?;
@@ -183,7 +251,7 @@ impl Youtube {
         let directory = path.parent().ok_or(YoutubeError::InvalidInput)?;
         let scratch = TempDir::new_in(stage).map_err(|_| YoutubeError::Temporary)?;
         let tagged = scratch.path().join(format!("tagged.{extension}"));
-        self.remux(&path, &tagged, metadata, false, cover)?;
+        self.remux(&path, &tagged, metadata, false, cover, extra)?;
         File::open(&tagged)
             .and_then(|file| {
                 file.set_permissions(fs::Permissions::from_mode(source_mode))?;
@@ -230,6 +298,7 @@ impl Youtube {
         metadata: Option<&Track>,
         fresh: bool,
         cover: Option<&[u8]>,
+        extra: &[(&str, String)],
     ) -> Result<(), YoutubeError> {
         let scratch = output.parent().ok_or(YoutubeError::InvalidInput)?;
         let mut command = media_command(&self.ffmpeg, scratch);
@@ -289,6 +358,11 @@ impl Youtube {
         if let Some(metadata) = metadata {
             write_tag_args(&mut command, output, metadata);
         }
+        for (field, value) in extra {
+            command
+                .arg(tag_target(output))
+                .arg(format!("{field}={value}"));
+        }
         command.arg(output);
         supervise(command, MEDIA_TIMEOUT)?;
         regular_file(output)?;
@@ -298,11 +372,39 @@ impl Youtube {
     }
 }
 
-fn write_tag_args(command: &mut Command, output: &Path, metadata: &Track) {
-    let target = match audio_extension(output) {
+/// Ogg keeps tags on the audio stream, other containers on the file.
+fn tag_target(output: &Path) -> &'static str {
+    match audio_extension(output) {
         Some("opus" | "ogg") => "-metadata:s:a:0",
         _ => "-metadata",
+    }
+}
+
+/// Reads the summary `ebur128` prints last: `I:` under "Integrated loudness" and `Peak:`
+/// under "True peak". At or below -70 LUFS, the filter's floor, the file is silent.
+pub(super) fn parse_loudness(log: &str) -> Result<Option<(f64, f64)>, YoutubeError> {
+    let summary = log
+        .rfind("Integrated loudness:")
+        .map(|start| &log[start..])
+        .ok_or(YoutubeError::InvalidResponse)?;
+    let value = |label: &str, unit: &str| {
+        summary
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(label))
+            .and_then(|rest| rest.trim().strip_suffix(unit))
+            .and_then(|number| number.trim().parse::<f64>().ok())
+            .filter(|number| number.is_finite() && (-200.0..=30.0).contains(number))
     };
+    let integrated = value("I:", "LUFS").ok_or(YoutubeError::InvalidResponse)?;
+    if integrated <= -70.0 {
+        return Ok(None);
+    }
+    let peak = value("Peak:", "dBFS").ok_or(YoutubeError::InvalidResponse)?;
+    Ok(Some((integrated, peak)))
+}
+
+fn write_tag_args(command: &mut Command, output: &Path, metadata: &Track) {
+    let target = tag_target(output);
     let numeric = [
         ("date", metadata.year.map(|year| year.to_string())),
         (

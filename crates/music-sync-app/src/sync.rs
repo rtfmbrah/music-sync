@@ -15,6 +15,7 @@ use crate::{
 
 mod assets;
 mod enrich;
+mod loudness;
 mod remote;
 mod replacements;
 use remote::reconcile_snapshot;
@@ -62,6 +63,7 @@ impl App {
             self.complete_releases(&mut state, &mut job)?;
             self.add_artwork(&mut state, &mut job)?;
             self.add_lyrics(&mut state, &mut job)?;
+            self.add_loudness(&mut state, &mut job)?;
         }
         self.finish_sync(&mut state, &mut job, source_id, &failures);
         self.progress(&mut state, &job)?;

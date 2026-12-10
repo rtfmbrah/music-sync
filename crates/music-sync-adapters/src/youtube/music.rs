@@ -67,7 +67,11 @@ impl YoutubeMusic {
         if !valid_id(id, 2, 128) {
             return Err(YoutubeError::InvalidInput);
         }
-        let first = self.post("browse", json!({ "browseId": format!("VL{id}") }))?;
+        let first = self.post(
+            Caller::Web,
+            "browse",
+            json!({ "browseId": format!("VL{id}") }),
+        )?;
         let header = header(&first).ok_or(YoutubeError::InvalidResponse)?;
         let listing = &first["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]
             ["contents"][0]["musicPlaylistShelfRenderer"];
@@ -89,7 +93,7 @@ impl YoutubeMusic {
                 return Err(YoutubeError::Partial);
             }
             thread::sleep(PAGE_GAP);
-            let next = self.post("browse", json!({ "continuation": token }))?;
+            let next = self.post(Caller::Web, "browse", json!({ "continuation": token }))?;
             items = next["onResponseReceivedActions"][0]["appendContinuationItemsAction"]
                 ["continuationItems"]
                 .as_array()
@@ -124,22 +128,7 @@ impl YoutubeMusic {
         if !valid_id(id, 11, 11) {
             return Err(YoutubeError::InvalidInput);
         }
-        let response = self.post(
-            "next",
-            json!({
-                "videoId": id,
-                "playlistId": format!("RDAMVM{id}"),
-                "isAudioOnly": true,
-                "enablePersistentPlaylistPanel": true,
-                "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
-                "watchEndpointMusicSupportedConfigs": {
-                    "watchEndpointMusicConfig": {
-                        "hasPersistentPlaylistPanel": true,
-                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV",
-                    }
-                },
-            }),
-        )?;
+        let response = self.post(Caller::Web, "next", watch_body(id))?;
         let queue = response["contents"]["singleColumnMusicWatchNextResultsRenderer"]
             ["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"][0]["tabRenderer"]
             ["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"]["contents"]
@@ -156,13 +145,37 @@ impl YoutubeMusic {
         watch_track(id, video)
     }
 
-    fn post(&self, endpoint: &str, mut body: Value) -> Result<Value, YoutubeError> {
+    /// The lyrics YouTube Music shows for a video: timed lines as LRC where the app has them,
+    /// plain text otherwise. `None` when the song has no lyrics tab. Two requests: the watch
+    /// page names the lyrics page, and the Android app's client asks for it, as only that
+    /// client gets timed lines.
+    pub fn lyrics(&self, id: &str) -> Result<Option<String>, YoutubeError> {
+        if !valid_id(id, 11, 11) {
+            return Err(YoutubeError::InvalidInput);
+        }
+        let response = self.post(Caller::Web, "next", watch_body(id))?;
+        let tabs = response["contents"]["singleColumnMusicWatchNextResultsRenderer"]
+            ["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"]
+            .as_array()
+            .ok_or(YoutubeError::InvalidResponse)?;
+        let Some(browse_id) = tabs.iter().find_map(lyrics_page) else {
+            return Ok(None);
+        };
+        thread::sleep(PAGE_GAP);
+        match self.post(Caller::Android, "browse", json!({ "browseId": browse_id })) {
+            Ok(page) => Ok(page_lyrics(&page)),
+            Err(YoutubeError::Unavailable) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn post(&self, caller: Caller, endpoint: &str, mut body: Value) -> Result<Value, YoutubeError> {
+        let (name, version) = match caller {
+            Caller::Web => ("WEB_REMIX", client_version()),
+            Caller::Android => ("ANDROID_MUSIC", ANDROID_VERSION.to_owned()),
+        };
         body["context"] = json!({
-            "client": {
-                "clientName": "WEB_REMIX",
-                "clientVersion": client_version(),
-                "hl": "en",
-            },
+            "client": { "clientName": name, "clientVersion": version, "hl": "en" },
             "user": {},
         });
         let mut request = self
@@ -219,6 +232,97 @@ impl YoutubeMusic {
                 .all(|byte| byte.is_ascii_alphanumeric() || b"%_-=".contains(&byte)))
         .then(|| id.to_owned())
     }
+}
+
+/// The app a request comes in the name of.
+#[derive(Clone, Copy)]
+enum Caller {
+    Web,
+    Android,
+}
+
+/// The Android app's version ytmusicapi sends for timed lyrics.
+const ANDROID_VERSION: &str = "7.21.50";
+/// Lyrics longer than this are not song lyrics.
+const LYRICS_LIMIT: usize = 64 * 1024;
+
+/// What the web client sends to start playing a video, which returns its watch page.
+fn watch_body(id: &str) -> Value {
+    json!({
+        "videoId": id,
+        "playlistId": format!("RDAMVM{id}"),
+        "isAudioOnly": true,
+        "enablePersistentPlaylistPanel": true,
+        "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
+        "watchEndpointMusicSupportedConfigs": {
+            "watchEndpointMusicConfig": {
+                "hasPersistentPlaylistPanel": true,
+                "musicVideoType": "MUSIC_VIDEO_TYPE_ATV",
+            }
+        },
+    })
+}
+
+/// The browse ID of a watch page's lyrics tab, when the tab can be opened.
+fn lyrics_page(tab: &Value) -> Option<String> {
+    let tab = &tab["tabRenderer"];
+    let endpoint = &tab["endpoint"]["browseEndpoint"];
+    let kind = endpoint["browseEndpointContextSupportedConfigs"]
+        ["browseEndpointContextMusicConfig"]["pageType"]
+        .as_str();
+    let id = endpoint["browseId"].as_str()?;
+    (tab.get("unselectable").is_none()
+        && kind == Some("MUSIC_PAGE_TYPE_TRACK_LYRICS")
+        && valid_id(id, 4, 64))
+    .then(|| id.to_owned())
+}
+
+fn lyric_line(item: &Value) -> Option<&str> {
+    item["lyricLine"].as_str().map(str::trim)
+}
+
+/// Timed lines become LRC; otherwise the page's plain text, if any.
+fn page_lyrics(page: &Value) -> Option<String> {
+    let timed = page["contents"]["elementRenderer"]["newElement"]["type"]["componentType"]["model"]
+        ["timedLyricsModel"]["lyricsData"]["timedLyricsData"]
+        .as_array();
+    let text = if let Some(lines) = timed.filter(|lines| !lines.is_empty()) {
+        let start = |item: &Value| {
+            item["cueRange"]["startTimeMilliseconds"]
+                .as_str()
+                .and_then(|ms| ms.parse::<u64>().ok())
+                .or_else(|| item["cueRange"]["startTimeMilliseconds"].as_u64())
+        };
+        if lines.iter().all(|item| start(item).is_some()) {
+            lines
+                .iter()
+                .filter_map(|item| {
+                    let ms = start(item)?;
+                    Some(format!(
+                        "[{:02}:{:02}.{:02}]{}",
+                        ms / 60_000,
+                        ms / 1000 % 60,
+                        ms % 1000 / 10,
+                        lyric_line(item)?
+                    ))
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            lines
+                .iter()
+                .filter_map(lyric_line)
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    } else {
+        page["contents"]["sectionListRenderer"]["contents"][0]["musicDescriptionShelfRenderer"]
+            ["description"]["runs"][0]["text"]
+            .as_str()?
+            .replace("\r\n", "\n")
+    };
+    let text = text.trim().replace('\0', "");
+    (!text.is_empty() && text.len() <= LYRICS_LIMIT).then_some(text)
 }
 
 /// The web client's version is the date of its build; a current date is always accepted.

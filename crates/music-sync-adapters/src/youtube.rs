@@ -371,7 +371,7 @@ impl Youtube {
         let file = download_path(download_dir.path(), &output.stdout)?;
         let extension = audio_extension(&file).ok_or(YoutubeError::InvalidResponse)?;
         let staged = download_dir.path().join(format!("tagged.{extension}"));
-        self.remux(&file, &staged, Some(metadata), true, None)?;
+        self.remux(&file, &staged, Some(metadata), true, None, &[])?;
         let final_path = directory.join(format!("{id}.{extension}"));
         // The staging directory resides on the destination filesystem. Linking publishes
         // a complete file while preserving another caller's file if its name already exists.

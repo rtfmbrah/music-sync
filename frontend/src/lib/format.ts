@@ -69,7 +69,7 @@ export function jobLabel(status: string) {
 const jobPhases: Record<string, string> = {
   discovery: m.phaseDiscovery, acquire: m.phaseAcquire, publish: m.phasePublish,
   scan: m.phaseScan, import: m.phaseImport, playlists: m.phasePlaylists, library: m.phaseLibrary,
-  releases: m.phaseReleases, artwork: m.phaseArtwork, lyrics: m.phaseLyrics,
+  releases: m.phaseReleases, artwork: m.phaseArtwork, lyrics: m.phaseLyrics, loudness: m.phaseLoudness,
 }
 
 export function phaseLabel(phase: string) {

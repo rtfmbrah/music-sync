@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, time::Instant};
 
-use music_sync_core::is_single;
+use music_sync_core::{Metadata, is_single, video_id};
 
 use super::track_note;
 use crate::{
@@ -186,7 +186,7 @@ impl App {
         );
         job.begin_step("lyrics", None);
         self.progress(state, job)?;
-        let (mut found, mut interrupted) = (0, false);
+        let (mut found, mut interrupted, mut youtube) = (0, false, true);
         let checked = due.len();
         let mut shown = Instant::now();
         let tags_of = |asset: &Asset| {
@@ -201,7 +201,7 @@ impl App {
                 continue;
             };
             let asked = tags_of(asset);
-            let lyrics = self.unlocked(state, || self.media.lyrics(&asked))?;
+            let lyrics = self.lookup_lyrics(state, &id, &asked, &mut youtube)?;
             let Some(asset) = state.assets.get_mut(&id) else {
                 continue;
             };
@@ -230,13 +230,18 @@ impl App {
                 asset.lyrics_checked = Some(now);
                 continue;
             }
-            let (outcome, detail) = if let Some(lyrics) = lyrics {
+            let (outcome, detail) = if let Some((lyrics, from_video)) = lyrics {
                 tags.lyrics = Some(lyrics.clone());
                 if self.media.retag(&asset.path, &id, &tags).is_ok() {
                     asset.metadata.lyrics = Some(lyrics);
                     asset.lyrics_checked = Some(now);
                     found += 1;
-                    ("done", "Lyrics added")
+                    let detail = if from_video {
+                        "Lyrics added from YouTube Music"
+                    } else {
+                        "Lyrics added"
+                    };
+                    ("done", detail)
                 } else {
                     asset.retry_lyrics(now);
                     ("problem", "The lyrics could not be written")
@@ -268,6 +273,36 @@ impl App {
         }
         self.progress(state, job)?;
         self.store.save(state)
+    }
+
+    /// Asks the lyrics service, then YouTube Music for a video the service had nothing for.
+    /// The found lyrics come with whether YouTube Music had them. When YouTube Music is busy,
+    /// the track is tried again later and the rest of the run asks the service alone.
+    fn lookup_lyrics(
+        &self,
+        state: &mut State,
+        id: &str,
+        asked: &Metadata,
+        youtube: &mut bool,
+    ) -> Result<Result<Option<(String, bool)>>> {
+        let found = self.unlocked(state, || self.media.lyrics(asked))?;
+        if !matches!(found, Ok(None)) || !video_id(id) {
+            return Ok(found.map(|lyrics| lyrics.map(|text| (text, false))));
+        }
+        // Not "none found": YouTube Music was not asked, so the track comes back sooner.
+        if !*youtube {
+            return Ok(Err(Error::Throttled));
+        }
+        Ok(
+            match self.unlocked(state, || self.media.video_lyrics(id))? {
+                Ok(lyrics) => Ok(lyrics.map(|text| (text, true))),
+                Err(Error::Throttled | Error::Temporary | Error::Timeout) => {
+                    *youtube = false;
+                    Err(Error::Throttled)
+                }
+                Err(_) => Ok(None),
+            },
+        )
     }
 
     /// The tracks a run asks lyrics for: those without any, not asked recently.

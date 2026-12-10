@@ -10,8 +10,8 @@ use std::{
 use music_sync_app::{
     App, Pacing,
     model::{
-        Artwork, ImportFile, ImportScan, ListedTrack, Recording, ReleaseInfo, RemotePlaylist,
-        RemoteSong, Snapshot, State,
+        Artwork, ImportFile, ImportScan, ListedTrack, Loudness, Recording, ReleaseInfo,
+        RemotePlaylist, RemoteSong, Snapshot, State,
     },
     ports::{Acquirer, Error, Events, LibraryFiles, PlaylistTarget, Result, StateLock, Store},
 };
@@ -126,6 +126,15 @@ pub(crate) struct Library {
     /// Playlist covers cached from YouTube, by source, with the address they came from.
     pub(super) youtube_covers: Mutex<BTreeMap<u64, String>>,
     pub(super) embedded: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Lyrics YouTube Music has per video, and the videos it was asked for.
+    pub(super) video_lyrics: Mutex<BTreeMap<String, Result<Option<String>>>>,
+    pub(super) video_lyrics_calls: Mutex<Vec<String>>,
+    /// Whether files are measured, each file's loudness, the files whose format takes no
+    /// tags, and the files tagged.
+    pub(super) measures: Mutex<bool>,
+    pub(super) loudness: Mutex<BTreeMap<String, Result<Option<Loudness>>>>,
+    pub(super) untaggable: Mutex<BTreeSet<String>>,
+    pub(super) gain_written: Mutex<Vec<String>>,
 }
 
 impl Library {
@@ -308,6 +317,36 @@ impl Acquirer for Library {
         }
         Ok((metadata.title == "Sung song").then(|| "[00:01.00] La la".to_owned()))
     }
+    fn video_lyrics(&self, id: &str) -> Result<Option<String>> {
+        self.video_lyrics_calls.lock().unwrap().push(id.into());
+        self.video_lyrics
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .unwrap_or(Ok(None))
+    }
+    fn measures_loudness(&self) -> bool {
+        *self.measures.lock().unwrap()
+    }
+    fn measure_loudness(&self, path: &str) -> Result<Option<Loudness>> {
+        self.loudness
+            .lock()
+            .unwrap()
+            .get(path)
+            .copied()
+            .unwrap_or(Ok(Some(Loudness {
+                integrated: -9.0,
+                true_peak: 0.5,
+            })))
+    }
+    fn write_loudness(&self, path: &str, _: Loudness) -> Result<bool> {
+        if self.untaggable.lock().unwrap().contains(path) {
+            return Ok(false);
+        }
+        self.gain_written.lock().unwrap().push(path.into());
+        Ok(true)
+    }
     fn embed_artwork(&self, path: &str, recording: &Recording, upgrade: bool) -> Result<Artwork> {
         self.artwork_calls
             .lock()
@@ -475,8 +514,17 @@ impl PlaylistTarget for FixtureTarget {
 }
 
 pub(crate) fn app(library: Arc<Library>, target: Option<Arc<dyn PlaylistTarget>>) -> App {
+    app_with(Arc::new(InMemory::default()), library, target)
+}
+
+/// An app on `store`, so a test can change the state between syncs.
+pub(crate) fn app_with(
+    store: Arc<InMemory>,
+    library: Arc<Library>,
+    target: Option<Arc<dyn PlaylistTarget>>,
+) -> App {
     App::new(
-        Arc::new(InMemory::default()),
+        store,
         library,
         Arc::new(NoFiles),
         target,

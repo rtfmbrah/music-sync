@@ -286,6 +286,7 @@ impl Media {
                 Some(&track(id, metadata)),
                 true,
                 cover.as_deref(),
+                &[],
             )
             .map_err(|error| self.failed("Importing", id, error))?;
         let path = directory.join(format!("{id}.{container}"));

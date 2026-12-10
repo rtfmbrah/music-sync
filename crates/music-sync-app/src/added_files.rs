@@ -85,6 +85,8 @@ impl App {
                 artwork_checked: None,
                 release_rule: 0,
                 lyrics_checked: None,
+                loudness: None,
+                loudness_checked: false,
             },
         );
         Ok(())

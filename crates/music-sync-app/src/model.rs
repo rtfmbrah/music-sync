@@ -202,6 +202,27 @@ pub struct Asset {
     /// When a sync last asked the lyrics service for this track, in seconds since the epoch.
     #[serde(default)]
     pub lyrics_checked: Option<u64>,
+    /// The file's measured loudness, once a sync wrote `ReplayGain` tags for it. A new audio
+    /// file starts without, so it is measured again.
+    #[serde(default)]
+    pub loudness: Option<Loudness>,
+    /// A sync measured the file, whether or not it could carry the tags.
+    #[serde(default)]
+    pub loudness_checked: bool,
+}
+
+/// A track's loudness after EBU R128: integrated loudness in LUFS and true peak in dBTP.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Loudness {
+    pub integrated: f64,
+    pub true_peak: f64,
+}
+
+impl Loudness {
+    /// The `ReplayGain` 2.0 track gain in dB, which brings the track to -18 LUFS.
+    pub fn replaygain(self) -> f64 {
+        -18.0 - self.integrated
+    }
 }
 
 impl Asset {

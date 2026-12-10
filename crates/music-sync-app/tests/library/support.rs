@@ -353,6 +353,8 @@ pub(crate) fn library_track(f: &Fixture, file: &ImportFile) -> String {
             artwork_checked: None,
             release_rule: 0,
             lyrics_checked: None,
+            loudness: None,
+            loudness_checked: false,
         },
     );
     f.store.save(&state).unwrap();

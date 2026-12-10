@@ -449,3 +449,92 @@ fn an_upload_names_its_artist_in_the_title() {
         Err(YoutubeError::InvalidResponse)
     );
 }
+
+/// A watch page whose tabs are the queue and, with `browse_id`, the lyrics.
+fn watch_page(browse_id: Option<&str>) -> Value {
+    let mut tabs = vec![json!({ "tabRenderer": { "content": {} } })];
+    tabs.push(match browse_id {
+        Some(id) => json!({ "tabRenderer": { "endpoint": { "browseEndpoint": {
+            "browseId": id,
+            "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS" } },
+        } } } }),
+        None => json!({ "tabRenderer": { "unselectable": true } }),
+    });
+    json!({ "contents": { "singleColumnMusicWatchNextResultsRenderer": { "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": { "tabs": tabs } } } } })
+}
+
+fn timed(lines: &[(u64, &str)]) -> Value {
+    let data: Vec<_> = lines
+        .iter()
+        .map(|(ms, text)| {
+            json!({ "lyricLine": text, "cueRange": {
+            "startTimeMilliseconds": ms.to_string(), "endTimeMilliseconds": (ms + 900).to_string(),
+            "metadata": { "id": "1" } } })
+        })
+        .collect();
+    json!({ "contents": { "elementRenderer": { "newElement": { "type": { "componentType": {
+        "model": { "timedLyricsModel": { "lyricsData": { "timedLyricsData": data } } } } } } } } })
+}
+
+#[test]
+fn reads_timed_lyrics_as_lrc_from_the_lyrics_tab() {
+    let (client, seen) = stub(vec![
+        start_page(),
+        Reply::Json(200, watch_page(Some("MPLYt_fixture"))),
+        Reply::Json(
+            200,
+            timed(&[(9_200, "First line"), (72_345, " Second line ")]),
+        ),
+    ]);
+    assert_eq!(
+        client.lyrics("aaaaaaaaaaa").unwrap().as_deref(),
+        Some("[00:09.20]First line\n[01:12.34]Second line")
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[1].line, "POST /youtubei/v1/next?alt=json HTTP/1.1");
+    assert_eq!(seen[2].line, "POST /youtubei/v1/browse?alt=json HTTP/1.1");
+    assert_eq!(seen[2].body["browseId"], "MPLYt_fixture");
+    // Only the Android app's client gets timed lines.
+    assert_eq!(
+        seen[2].body["context"]["client"]["clientName"],
+        "ANDROID_MUSIC"
+    );
+}
+
+#[test]
+fn falls_back_to_plain_lyrics_and_knows_songs_without_any() {
+    let plain = json!({ "contents": { "sectionListRenderer": { "contents": [{
+        "musicDescriptionShelfRenderer": { "description": { "runs": [{ "text": "Plain one\r\nPlain two\n" }] } },
+    }] } } });
+    let (client, seen) = stub(vec![
+        start_page(),
+        Reply::Json(200, watch_page(Some("MPLYt_plain"))),
+        Reply::Json(200, plain),
+        Reply::Json(200, watch_page(None)),
+    ]);
+    assert_eq!(
+        client.lyrics("aaaaaaaaaaa").unwrap().as_deref(),
+        Some("Plain one\nPlain two")
+    );
+    // A song without a lyrics tab costs one request.
+    assert_eq!(client.lyrics("bbbbbbbbbbb"), Ok(None));
+    assert_eq!(seen.lock().unwrap().len(), 4);
+}
+
+#[test]
+fn a_busy_lyrics_page_is_distinct_from_a_missing_one() {
+    let (client, _) = stub(vec![
+        start_page(),
+        Reply::Json(200, watch_page(Some("MPLYt_busy"))),
+        Reply::Json(429, json!({ "error": { "message": SECRET } })),
+        Reply::Json(200, watch_page(Some("MPLYt_gone"))),
+        Reply::Json(404, json!({})),
+    ]);
+    let busy = client.lyrics("aaaaaaaaaaa").unwrap_err();
+    assert_eq!(busy, YoutubeError::Throttled);
+    assert!(!busy.to_string().contains(SECRET));
+    assert_eq!(client.lyrics("aaaaaaaaaaa"), Ok(None));
+    assert_eq!(client.lyrics("bad id"), Err(YoutubeError::InvalidInput));
+}

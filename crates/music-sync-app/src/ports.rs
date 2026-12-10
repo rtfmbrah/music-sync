@@ -6,7 +6,8 @@ use std::{
 use music_sync_core::Metadata;
 
 use crate::model::{
-    Artwork, ImportFile, ImportScan, Recording, ReleaseInfo, RemotePlaylist, Snapshot, State,
+    Artwork, ImportFile, ImportScan, Loudness, Recording, ReleaseInfo, RemotePlaylist, Snapshot,
+    State,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +187,23 @@ pub trait Acquirer: Send + Sync {
     /// Lyrics for the same recording, `None` when the service has none.
     fn lyrics(&self, _metadata: &Metadata) -> Result<Option<String>> {
         Ok(None)
+    }
+    /// Lyrics YouTube Music shows for the video `id`, asked when the lyrics service had none.
+    fn video_lyrics(&self, _id: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+    /// Whether files are measured for `ReplayGain` tags.
+    fn measures_loudness(&self) -> bool {
+        false
+    }
+    /// Measures the file's loudness; `None` when it is silent.
+    fn measure_loudness(&self, _path: &str) -> Result<Option<Loudness>> {
+        Ok(None)
+    }
+    /// Writes `ReplayGain` tags for `loudness` and keeps every other tag. `false` when the
+    /// file's format cannot carry them.
+    fn write_loudness(&self, _path: &str, _loudness: Loudness) -> Result<bool> {
+        Ok(false)
     }
     /// The audio file of a library track, for playback in the Web UI.
     fn track_file(&self, _id: &str) -> Result<std::path::PathBuf> {

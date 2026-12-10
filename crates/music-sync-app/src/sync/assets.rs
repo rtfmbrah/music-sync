@@ -257,6 +257,8 @@ impl App {
                     artwork_checked: artwork.map(|_| crate::epoch()),
                     release_rule: 0,
                     lyrics_checked: None,
+                    loudness: None,
+                    loudness_checked: false,
                 },
             );
         }

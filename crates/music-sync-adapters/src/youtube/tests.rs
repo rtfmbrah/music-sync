@@ -309,7 +309,14 @@ fn covers_are_squared_embedded_and_survive_a_retag() {
         let imported = scratch.path().join(format!("imported.{extension}"));
         let kept = youtube.cover(&path).unwrap();
         youtube
-            .remux(&path, &imported, Some(&metadata), true, kept.as_deref())
+            .remux(
+                &path,
+                &imported,
+                Some(&metadata),
+                true,
+                kept.as_deref(),
+                &[],
+            )
             .unwrap();
         assert_eq!(
             youtube.cover(&imported).unwrap().as_deref(),
@@ -335,6 +342,95 @@ fn covers_are_squared_embedded_and_survive_a_retag() {
             "{extension}: {tags}"
         );
     }
+}
+
+#[test]
+fn reads_the_ebur128_summary_and_treats_its_floor_as_silence() {
+    let log = "[Parsed_ebur128_0] t: 1.1 M: -20.0 S: -20.0 I: -19.0 LUFS\n\
+               [Parsed_ebur128_0] Summary:\n\n  Integrated loudness:\n    I:         -9.3 LUFS\n\
+               Threshold: -19.4 LUFS\n\n  True peak:\n    Peak:        0.4 dBFS\n";
+    assert_eq!(super::tags::parse_loudness(log), Ok(Some((-9.3, 0.4))));
+    let silent = "Integrated loudness:\n I: -70.0 LUFS\n True peak:\n Peak: -inf dBFS\n";
+    assert_eq!(super::tags::parse_loudness(silent), Ok(None));
+    let broken = "Integrated loudness:\n I: -12.0 LUFS\n True peak:\n Peak: -inf dBFS\n";
+    assert_eq!(
+        super::tags::parse_loudness(broken),
+        Err(YoutubeError::InvalidResponse)
+    );
+    assert_eq!(
+        super::tags::parse_loudness("no summary"),
+        Err(YoutubeError::InvalidResponse)
+    );
+}
+
+#[test]
+#[ignore = "requires FFmpeg from the development shell"]
+fn replaygain_tags_follow_the_format_and_survive_a_retag() {
+    let scratch = TempDir::new().unwrap();
+    let youtube = Youtube::new("yt-dlp".into(), "ffmpeg".into(), "fpcalc".into(), None);
+    let tags = |path: &Path| {
+        let mut probe = media_command(Path::new("ffprobe"), scratch.path());
+        probe
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags:stream_tags",
+                "-of",
+                "flat",
+            ])
+            .arg(path);
+        String::from_utf8(supervise(probe, Duration::from_secs(10)).unwrap().stdout)
+            .unwrap()
+            .to_ascii_lowercase()
+    };
+    let metadata = parse_track(&json!({"id": "example0001", "title": "Retagged"})).unwrap();
+    for (extension, expected) in [
+        ("opus", "r128_track_gain"),
+        ("flac", "replaygain_track_gain"),
+        ("mp3", "replaygain_track_gain"),
+    ] {
+        let path = scratch.path().join(format!("tone.{extension}"));
+        let mut command = media_command(Path::new("ffmpeg"), scratch.path());
+        command
+            .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .args(["sine=frequency=440:duration=3", "-metadata", "artist=Kept"])
+            .arg(&path);
+        supervise(command, Duration::from_secs(10)).unwrap();
+        let (integrated, peak) = youtube.loudness(&path).unwrap().unwrap();
+        // FFmpeg's sine source plays at an eighth of full scale.
+        assert!(
+            (-24.0..-17.0).contains(&integrated),
+            "{extension}: {integrated}"
+        );
+        assert!((-20.0..-16.0).contains(&peak), "{extension}: {peak}");
+        assert!(
+            youtube
+                .write_gain(&path, scratch.path(), integrated, peak)
+                .unwrap()
+        );
+        youtube.retag(&path, &metadata).unwrap();
+        let found = tags(&path);
+        assert!(
+            found.contains(expected) && found.contains("\"kept\""),
+            "{extension}: {found}"
+        );
+    }
+    let m4a = scratch.path().join("tone.m4a");
+    assert!(
+        !youtube
+            .write_gain(&m4a, scratch.path(), -14.0, -1.0)
+            .unwrap()
+    );
+
+    let quiet = scratch.path().join("quiet.opus");
+    let mut command = media_command(Path::new("ffmpeg"), scratch.path());
+    command
+        .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .args(["anullsrc=r=48000:cl=stereo", "-t", "2"])
+        .arg(&quiet);
+    supervise(command, Duration::from_secs(10)).unwrap();
+    assert_eq!(youtube.loudness(&quiet), Ok(None));
 }
 
 #[test]
