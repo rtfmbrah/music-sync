@@ -28,7 +28,7 @@ test("keeps navigation in reach through route changes and resizing", async ({ pa
       const nav = await page.getByRole("navigation", { name: "Main navigation" }).boundingBox()
       expect(nav).not.toBeNull()
       if (width > 920) { expect(rail!.y).toBeCloseTo(0, 0); expect(rail!.height).toBe(480) }
-      else { expect(nav!.y + nav!.height).toBeCloseTo(480, 0) }
+      else { expect(nav!.y + nav!.height).toBeCloseTo(480 - 12, 0) }
       await expect(page.getByRole("navigation").getByRole("link", { name: "Settings" })).toBeInViewport()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
@@ -87,4 +87,21 @@ test("shows the shape of the page while it loads", async ({ page }) => {
   release()
   await expect(loading).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Play Morning Cut" })).toBeVisible()
+})
+
+test("floats the navigation as a pill on a phone, with the page actions above it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page)
+  await page.goto("/#/sources")
+  const nav = page.getByRole("navigation", { name: "Main navigation" })
+  const box = (await nav.boundingBox())!
+  // Clear of the screen's edges and centred.
+  expect(box.x).toBeGreaterThan(8)
+  expect(844 - (box.y + box.height)).toBeGreaterThan(8)
+  expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(2)
+  await expect(nav).toHaveCSS("border-radius", /px/)
+  const actions = (await page.locator(".page-header > .page-actions").boundingBox())!
+  expect(actions.y + actions.height).toBeLessThan(box.y)
+  await nav.getByRole("link", { name: "Library" }).click()
+  await expect(page).toHaveURL(/#\/library$/)
 })

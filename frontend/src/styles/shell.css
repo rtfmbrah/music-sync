@@ -21,8 +21,13 @@
   .app-shell { padding-inline-start: 0; }
   .rail { position: static; width: auto; height: auto; overflow: visible; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; padding: .625rem 1rem; border-inline-end: 0; border-bottom: 1px solid var(--border); }
   .brand { margin: 0; }
-  .rail-nav { position: fixed; z-index: 30; inset: auto 0 0; display: flex; gap: 0; height: calc(var(--nav-height) + env(safe-area-inset-bottom)); padding: .25rem .25rem calc(.25rem + env(safe-area-inset-bottom)); background: var(--rail); border-top: 1px solid var(--border); }
-  .rail-link { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .2rem; padding: .375rem .125rem; font-size: .7rem; }
+  /* The bottom dock: the navigation floats as a pill, and the player and page actions float
+     above it at the same width. */
+  :root { --dock-edge: .75rem; --dock-width: 30rem; --dock-bottom: calc(.75rem + env(safe-area-inset-bottom)); --dock-above-nav: calc(var(--dock-bottom) + var(--nav-height) + .5rem);
+    --dock-shadow: 0 8px 24px rgb(0 0 0 / .28); }
+  .rail-nav { position: fixed; z-index: 30; inset-inline: var(--dock-edge); bottom: var(--dock-bottom); display: flex; gap: .125rem; max-width: var(--dock-width); height: var(--nav-height); margin-inline: auto; padding: .3125rem;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--popover); box-shadow: var(--dock-shadow); }
+  .rail-link { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .125rem; padding: .25rem .125rem; border-radius: 999px; font-size: .6875rem; }
   .nav-count { display: none; }
-  .workspace { padding-top: 1.75rem; padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .workspace { padding-top: 1.75rem; padding-bottom: calc(var(--nav-height) + 2.5rem + env(safe-area-inset-bottom)); }
 }

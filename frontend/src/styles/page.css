@@ -64,12 +64,13 @@
 .back-link:hover { color: var(--foreground); }
 
 @media (max-width: 920px) {
-  /* Page actions move into the thumb zone: a bar right above the navigation. */
-  .page-header > .page-actions { position: fixed; z-index: 29; inset-inline: 0; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom)); flex-wrap: nowrap; gap: .5rem; padding: .625rem 1rem; background: var(--background); border-top: 1px solid var(--border); }
+  /* Page actions float in the thumb zone, a row of pills right above the navigation. */
+  .page-header > .page-actions { position: fixed; z-index: 29; inset-inline: var(--dock-edge); bottom: var(--dock-above-nav); flex-wrap: nowrap; gap: .5rem; max-width: var(--dock-width); margin-inline: auto; padding: 0; }
   .page-header > .page-actions > [data-slot="button"]:not([data-size^="icon"]), .page-header > .page-actions > span { flex: 1 1 0; }
-  .page-header > .page-actions [data-slot="button"] { min-height: 2.75rem; }
+  .page-header > .page-actions [data-slot="button"] { min-height: 2.75rem; border-radius: 999px; box-shadow: var(--dock-shadow); }
+  .page-header > .page-actions [data-slot="button"][data-variant="outline"] { background: var(--popover); }
   .page-header > .page-actions span > [data-slot="button"] { width: 100%; }
-  .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 5.5rem + env(safe-area-inset-bottom)); }
+  .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 440px) {

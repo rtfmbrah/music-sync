@@ -51,6 +51,7 @@ function clock(seconds: number) {
         <div class="player-seek">
           <span aria-hidden="true">{{ clock(player.time) }}</span>
           <input class="seek" type="range" min="0" :max="player.duration || 0" step="1" :value="player.time" :disabled="!player.duration"
+            :style="{ '--played': `${player.duration ? 100 * player.time / player.duration : 0}%` }"
             :aria-label="m.position" :aria-valuetext="`${clock(player.time)} / ${clock(player.duration)}`"
             @input="seek(Number(($event.target as HTMLInputElement).value))" />
           <span aria-hidden="true">{{ clock(player.duration) }}</span>

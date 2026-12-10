@@ -85,7 +85,7 @@ function edit(asset: Asset) {
           </SelectContent>
         </Select>
       </div>
-      <ToggleGroup :model-value="view" variant="outline" type="single" class="library-view-switch" :aria-label="m.libraryView" @update:model-value="setView">
+      <ToggleGroup :model-value="view" variant="outline" type="single" :aria-label="m.libraryView" @update:model-value="setView">
         <ToggleGroupItem value="tracks" :aria-label="m.tracks"><Music aria-hidden="true" /> <span class="view-label">{{ m.tracks }}</span></ToggleGroupItem>
         <ToggleGroupItem value="albums" :aria-label="m.albums"><Disc3 aria-hidden="true" /> <span class="view-label">{{ m.albums }}</span></ToggleGroupItem>
         <ToggleGroupItem value="tree" :aria-label="m.folders"><FolderTree aria-hidden="true" /> <span class="view-label">{{ m.folders }}</span></ToggleGroupItem>

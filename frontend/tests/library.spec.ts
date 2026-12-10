@@ -105,7 +105,7 @@ test("switches to a long album list at once and adds the rest in steps", async (
   await expect(page.locator("details.album").last().locator("img")).toHaveCount(1)
 })
 
-test("drags through the tracks on a phone with a handle that names the letter, and switches views from a floating pill", async ({ page }) => {
+test("drags through the tracks on a phone with a handle that names the letter", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApi(page)
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -136,13 +136,4 @@ test("drags through the tracks on a phone with a handle that names the letter, a
   await page.mouse.up()
   await expect(label).toHaveCount(0)
   await expect(scrubber).not.toHaveAttribute("data-awake")
-
-  // The view switch floats above the navigation and keeps working.
-  const pill = page.getByRole("group", { name: "Library view" })
-  const nav = (await page.locator(".rail-nav").boundingBox())!
-  const pillBox = (await pill.boundingBox())!
-  expect(pillBox.y + pillBox.height).toBeLessThan(nav.y)
-  expect(Math.abs(pillBox.x + pillBox.width / 2 - 195)).toBeLessThan(2)
-  await pill.getByRole("button", { name: "Albums" }).click()
-  await expect(page.locator("details.album")).toHaveCount(20)
 })

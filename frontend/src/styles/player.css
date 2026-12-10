@@ -26,27 +26,36 @@
 }
 
 @media (max-width: 920px) {
-  /* On a phone the player is compact: the position runs as a thin line along its top edge. */
-  /* The player sits right above the navigation; page actions stay above it, within thumb reach. */
-  .player-bar { z-index: 30; inset-inline: 0; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom)); height: var(--player-height); }
-  .player-inner { display: flex; align-items: center; gap: .5rem; width: 100%; height: 100%; padding: .5rem 1rem; }
+  /* On a phone the player is a compact card floating right above the navigation, as wide as it;
+     the position runs as a thin line along its foot. Page actions float above the player. */
+  .player-bar { z-index: 30; inset-inline: var(--dock-edge); bottom: var(--dock-above-nav); max-width: var(--dock-width); height: var(--player-height); margin-inline: auto; overflow: hidden;
+    border: 1px solid var(--border); border-radius: calc(var(--radius) + 10px); background: var(--popover); box-shadow: var(--dock-shadow); }
+  .player-inner { display: flex; align-items: center; gap: .5rem; width: 100%; height: 100%; padding: .25rem .5rem .75rem .75rem; }
   .player-now { flex: 1; }
   .player-center, .player-tools { display: contents; }
-  .app-shell:has(.player-bar) .page-header > .page-actions { bottom: calc(var(--nav-height) + var(--player-height) + env(safe-area-inset-bottom)); }
-  .player-seek { position: absolute; inset: -.5rem 0 auto; width: auto; height: 1rem; }
+  .app-shell:has(.player-bar) .page-header > .page-actions { bottom: calc(var(--dock-above-nav) + var(--player-height) + .5rem); }
+  .player-seek { position: absolute; inset: auto .875rem .125rem; width: auto; height: .75rem; }
   /* Phones set the volume with their own buttons. */
   .player-seek span, .player-previous, .player-volume { display: none; }
-  .seek { height: 1rem; }
+  /* A thin line with a small knob, so the card stays calm while the song plays. */
+  .player-seek .seek { height: .75rem; appearance: none; }
+  .player-seek .seek::-webkit-slider-runnable-track { height: 3px; border-radius: 999px;
+    background: linear-gradient(to right, var(--primary) var(--played, 0%), color-mix(in oklab, var(--foreground) 16%, transparent) var(--played, 0%)); }
+  .player-seek .seek::-webkit-slider-thumb { appearance: none; width: .625rem; height: .625rem; margin-top: calc(1.5px - .3125rem); border: 0; border-radius: 50%; background: var(--primary); }
+  .player-seek .seek::-moz-range-track { height: 3px; border-radius: 999px; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
+  .player-seek .seek::-moz-range-progress { height: 3px; border-radius: 999px; background: var(--primary); }
+  .player-seek .seek::-moz-range-thumb { width: .625rem; height: .625rem; border: 0; border-radius: 50%; background: var(--primary); }
   .player-controls [data-slot="button"], .player-lyrics, .player-close { width: 2.75rem; height: 2.75rem; }
-  .app-shell:has(.player-bar) .workspace { padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom)); }
-  .app-shell:has(.player-bar):has(.page-header > .page-actions) .workspace { padding-bottom: calc(var(--nav-height) + 10rem + env(safe-area-inset-bottom)); }
+  .app-shell:has(.player-bar) .workspace { padding-bottom: calc(var(--nav-height) + var(--player-height) + 3rem + env(safe-area-inset-bottom)); }
+  .app-shell:has(.player-bar):has(.page-header > .page-actions) .workspace { padding-bottom: calc(var(--nav-height) + var(--player-height) + 6.5rem + env(safe-area-inset-bottom)); }
 }
 
 /* A phone on its side has little height: the page actions return to the page header instead
    of stacking a third bar above the player and the navigation. */
 @media (max-width: 920px) and (max-height: 520px) and (orientation: landscape) {
-  .page-header > .page-actions, .app-shell:has(.player-bar) .page-header > .page-actions { position: static; padding: 0; border: 0; background: none; }
+  .page-header > .page-actions, .app-shell:has(.player-bar) .page-header > .page-actions { position: static; max-width: none; margin: 0; }
   .page-header > .page-actions > [data-slot="button"]:not([data-size^="icon"]), .page-header > .page-actions > span { flex: 0 1 auto; }
-  .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 2rem + env(safe-area-inset-bottom)); }
-  .app-shell:has(.player-bar):has(.page-header > .page-actions) .workspace { padding-bottom: calc(var(--nav-height) + 6rem + env(safe-area-inset-bottom)); }
+  .page-header > .page-actions [data-slot="button"] { border-radius: var(--radius-md); box-shadow: none; }
+  .workspace:has(.page-header > .page-actions) { padding-bottom: calc(var(--nav-height) + 2.5rem + env(safe-area-inset-bottom)); }
+  .app-shell:has(.player-bar):has(.page-header > .page-actions) .workspace { padding-bottom: calc(var(--nav-height) + var(--player-height) + 3rem + env(safe-area-inset-bottom)); }
 }
