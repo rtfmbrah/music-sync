@@ -108,7 +108,7 @@ impl App {
         );
         job.message = format!("Albums: {summary}");
         if interrupted {
-            job.end_step("waiting", &format!("{summary}; Deezer asked to wait"));
+            job.end_step("waiting", &format!("{summary}. Deezer asked to wait."));
         } else {
             job.end_step("done", &summary);
         }
@@ -254,7 +254,7 @@ impl App {
             self.progress_now_and_then(state, job, &mut shown)?;
         }
         let waiting = if interrupted {
-            "; LRCLIB asked to wait"
+            ". LRCLIB asked to wait."
         } else {
             ""
         };
@@ -267,7 +267,7 @@ impl App {
             crate::count(checked, "track", "tracks")
         );
         if interrupted {
-            job.end_step("waiting", &format!("{summary}; LRCLIB asked to wait"));
+            job.end_step("waiting", &format!("{summary}. LRCLIB asked to wait."));
         } else {
             job.end_step("done", &summary);
         }

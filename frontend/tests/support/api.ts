@@ -74,8 +74,8 @@ export async function mockApi(page: Page, options: MockOptions = {}) {
     started_at: "2026-12-09T15:21:46Z", completed_at: "2026-12-09T15:25:09Z",
     steps: [
       { kind: "source", source_id: 1, outcome: "done", summary: "2 new tracks", started_at: "2026-12-09T15:21:46Z", finished_at: "2026-12-09T15:22:15Z" },
-      { kind: "releases", outcome: "done", summary: "0 track(s) moved to their album, 14 genre(s) added", started_at: "2026-12-09T15:22:15Z", finished_at: "2026-12-09T15:22:40Z" },
-      { kind: "lyrics", outcome: "waiting", summary: "Found for 46 of 100 track(s); LRCLIB asked to wait", started_at: "2026-12-09T15:22:41Z", finished_at: "2026-12-09T15:25:08Z" },
+      { kind: "releases", outcome: "done", summary: "0 tracks moved to their album, 14 genres added", started_at: "2026-12-09T15:22:15Z", finished_at: "2026-12-09T15:22:40Z" },
+      { kind: "lyrics", outcome: "waiting", summary: "Found for 46 of 100 tracks. LRCLIB asked to wait.", started_at: "2026-12-09T15:22:41Z", finished_at: "2026-12-09T15:25:08Z" },
     ],
   }]
   let schedule = { enabled: false, interval_seconds: options.interval ?? 3600, cron: null as string | null, next_run_at: null as string | null }

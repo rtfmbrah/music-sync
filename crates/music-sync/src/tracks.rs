@@ -82,7 +82,11 @@ pub fn show(app: &App, id: &str) -> Result<()> {
             let synced = text
                 .lines()
                 .any(|line| line.starts_with('[') && line.contains(']'));
-            format!("{lines} line(s){}", if synced { ", synced" } else { "" })
+            format!(
+                "{lines} {}{}",
+                if lines == 1 { "line" } else { "lines" },
+                if synced { ", synced" } else { "" }
+            )
         }
         _ => match asset.lyrics_checked {
             Some(at) => format!("none found, looked up {}", ago(at)),
@@ -149,7 +153,7 @@ pub fn edit_lyrics(app: &App, id: &str) -> Result<()> {
         effective(asset).lyrics.unwrap_or_default()
     };
     let Some(text) = in_editor(&current)? else {
-        println!("The editor exited with an error; the lyrics were not changed.");
+        println!("The editor exited with an error. The lyrics were not changed.");
         return Ok(());
     };
     let text = text.trim_end().to_owned();

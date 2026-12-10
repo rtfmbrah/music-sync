@@ -158,7 +158,7 @@ impl App {
             Err(error) => {
                 job.status = "failed".into();
                 job.message =
-                    format!("Library move stopped; the previous directory stays in use: {error}");
+                    format!("Library move stopped. The previous directory stays in use: {error}");
             }
         }
         self.progress(&mut state, &job)?;

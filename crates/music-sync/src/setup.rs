@@ -72,7 +72,7 @@ fn cookie_status(file: &std::path::Path) -> String {
     match (cookies::configured(file), cookies::rejected_at(file)) {
         (false, _) => "YouTube cookies missing or unreadable".into(),
         (true, Some(time)) => {
-            format!("YouTube cookies rejected by YouTube at {time}; import new ones")
+            format!("YouTube rejected the cookies at {time}. Import new ones.")
         }
         (true, None) => "YouTube cookies configured".into(),
     }

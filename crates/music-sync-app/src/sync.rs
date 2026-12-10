@@ -481,9 +481,12 @@ fn report_source(state: &State, job: &mut Job, id: u64, outcome: Result<()>, add
     match outcome {
         // The source itself was read; only some of its tracks are still missing.
         Err(Error::Unavailable) => {
-            job.message = format!("{} synced; some tracks are unavailable", name_of(state, id));
+            job.message = format!(
+                "{} synced. Some tracks are unavailable.",
+                name_of(state, id)
+            );
             let summary = match &new_tracks {
-                Some(new) => format!("{new}; some tracks are unavailable"),
+                Some(new) => format!("{new}. Some tracks are unavailable."),
                 None => "Some tracks are unavailable".into(),
             };
             job.end_step("done", &summary);
@@ -544,9 +547,9 @@ fn run_summary(state: &State, failures: &[(u64, Error)], all: bool) -> (&'static
     let Some(&&(id, error)) = problems.last() else {
         // Deleted or private videos stay unavailable; the rest of the run succeeded.
         let message = match failures.len() {
-            _ if !all => "Sync complete; some tracks are unavailable".to_owned(),
-            1 => "Sync complete; 1 source has unavailable tracks".to_owned(),
-            count => format!("Sync complete; {count} sources have unavailable tracks"),
+            _ if !all => "Sync complete. Some tracks are unavailable.".to_owned(),
+            1 => "Sync complete. Unavailable tracks in 1 source.".to_owned(),
+            count => format!("Sync complete. Unavailable tracks in {count} sources."),
         };
         return ("unavailable", message);
     };

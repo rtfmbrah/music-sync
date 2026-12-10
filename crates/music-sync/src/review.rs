@@ -61,7 +61,7 @@ pub fn list(app: &App, all: bool) -> Result<()> {
         }
         if group.candidates.is_empty() {
             println!(
-                "  No suggestion found; choose one with `candidates replace {} URL`.",
+                "  No suggestion found. Choose one with `candidates replace {} URL`.",
                 group.track_id
             );
         }
@@ -95,8 +95,9 @@ pub fn list(app: &App, all: bool) -> Result<()> {
     }
     if !all && decided > 0 {
         println!(
-            "{}{decided} track(s) already decided; list them with --all.",
-            if shown > 0 { "\n" } else { "" }
+            "{}{decided} {} already decided. List them with --all.",
+            if shown > 0 { "\n" } else { "" },
+            if decided == 1 { "track" } else { "tracks" }
         );
     }
     Ok(())
@@ -109,12 +110,13 @@ pub fn run(app: &App, command: CandidateAction) -> Result<bool> {
         CandidateAction::Dismiss { id } => app.candidate_action(id, false)?,
         CandidateAction::Search { track } => match app.search_replacements(&track)? {
             0 => println!("No new suggestion found."),
-            found => println!("{found} new suggestion(s); list them with `candidates list`."),
+            1 => println!("1 new suggestion. List it with `candidates list`."),
+            found => println!("{found} new suggestions. List them with `candidates list`."),
         },
         CandidateAction::Replace { track, video } => {
             let chosen = app.replace_track(&track, &video)?;
             println!(
-                "#{} {} is the replacement; it downloads at the next sync.",
+                "#{} {} is the replacement. It downloads at the next sync.",
                 chosen.id,
                 display(&chosen.title)
             );

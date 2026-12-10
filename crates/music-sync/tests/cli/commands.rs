@@ -125,11 +125,11 @@ fn the_web_schedule_and_job_history_are_managed_from_the_cli() {
     let sandbox = Sandbox::new();
     assert_eq!(
         sandbox.ok(&["schedule", "--show"]),
-        "Web schedule off, every 6 hour(s)\n"
+        "Web schedule off, every 6 hours\n"
     );
     let on = sandbox.ok(&["schedule", "--on", "--every", "10m"]);
     assert!(
-        on.starts_with("Web schedule on, every 10 minute(s); next run at "),
+        on.starts_with("Web schedule on, every 10 minutes. Next run at "),
         "{on}"
     );
     for wrong in ["30s", "10x", "31d"] {
@@ -142,7 +142,7 @@ fn the_web_schedule_and_job_history_are_managed_from_the_cli() {
     }
     assert_eq!(
         sandbox.ok(&["schedule", "--off"]),
-        "Web schedule off, every 10 minute(s)\n"
+        "Web schedule off, every 10 minutes\n"
     );
 
     sandbox.ok(&["sync"]);

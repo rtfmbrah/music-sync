@@ -39,7 +39,7 @@ pub fn run(app: &App, config: &Config, args: &ScheduleArgs) -> Result<bool> {
         schedule
             .next_run_at
             .filter(|_| schedule.enabled)
-            .map(|at| format!("; next run at {at}"))
+            .map(|at| format!(". Next run at {at}."))
             .unwrap_or_default()
     );
     Ok(true)
@@ -74,9 +74,17 @@ pub fn jobs(app: &App, clear: bool, limit: usize) -> Result<bool> {
 
 fn duration(seconds: u64) -> String {
     match seconds {
-        s if s % 86400 == 0 => format!("{} day(s)", s / 86400),
-        s if s % 3600 == 0 => format!("{} hour(s)", s / 3600),
-        s if s % 60 == 0 => format!("{} minute(s)", s / 60),
+        s if s % 86400 == 0 => plural(s / 86400, "day"),
+        s if s % 3600 == 0 => plural(s / 3600, "hour"),
+        s if s % 60 == 0 => plural(s / 60, "minute"),
         s => format!("{s} seconds"),
+    }
+}
+
+fn plural(count: u64, unit: &str) -> String {
+    if count == 1 {
+        format!("1 {unit}")
+    } else {
+        format!("{count} {unit}s")
     }
 }

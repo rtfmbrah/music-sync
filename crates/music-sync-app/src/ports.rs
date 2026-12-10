@@ -57,7 +57,7 @@ impl Display for Error {
             ),
             Self::ProviderVerification(time) => write!(
                 out,
-                "YouTube asked for bot verification; waiting until {}.",
+                "YouTube asked for bot verification. Waiting until {}.",
                 deadline(time)
             ),
             Self::Invalid => out.write_str("Invalid link or input."),

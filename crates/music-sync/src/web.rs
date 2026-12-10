@@ -104,7 +104,7 @@ pub fn run(app: App, config: &Config, listen: &Listen, frontend: PathBuf) -> Res
                 let app = scheduler.clone();
                 match tokio::task::spawn_blocking(move || app.run_scheduled_if_due()).await {
                     Ok(Ok(_) | Err(Error::Busy)) => {}
-                    _ => eprintln!("Scheduled synchronization could not start; retrying later."),
+                    _ => eprintln!("Scheduled synchronization could not start. Retrying later."),
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             }

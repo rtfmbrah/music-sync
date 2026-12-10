@@ -82,7 +82,7 @@ impl App {
         let summary = format!("ReplayGain for {}", crate::count(tagged, "track", "tracks"));
         job.message.clone_from(&summary);
         if failed > 0 {
-            job.end_step("problem", &format!("{summary}; {failed} failed"));
+            job.end_step("problem", &format!("{summary}. {failed} failed."));
         } else {
             job.end_step("done", &summary);
         }

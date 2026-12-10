@@ -54,7 +54,7 @@ test("opens a finished job into its steps from start to end", async ({ page }) =
   await expect(entry.locator(".job-status")).toHaveText("Sync complete")
   await entry.locator("summary").click()
   await expect(steps.getByRole("listitem")).toHaveText([
-    /^Started/, /^Abendmix\s*2 new tracks/, /^Albums and genres\s*0 track\(s\) moved/, /^Lyrics\s*Found for 46 of 100 track\(s\); LRCLIB asked to wait/, /^Finished.*3 min 23 s$/,
+    /^Started/, /^Abendmix\s*2 new tracks/, /^Albums and genres\s*0 tracks moved/, /^Lyrics\s*Found for 46 of 100 tracks\. LRCLIB asked to wait\./, /^Finished.*3 min 23 s$/,
   ])
   await expect(steps.getByRole("listitem").nth(3)).toHaveAttribute("data-state", "waiting")
   await entry.locator("summary").press("Enter")

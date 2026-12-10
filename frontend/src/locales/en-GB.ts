@@ -336,7 +336,7 @@ export const enGB = {
   complete: "Complete",
   failed: "Failed",
   partial: "Partially complete",
-  someUnavailable: "Synced; some tracks unavailable",
+  someUnavailable: "Synced. Some tracks are unavailable.",
   interrupted: "Interrupted",
   cooldown: "Waiting to retry",
   skipped: "Skipped",
